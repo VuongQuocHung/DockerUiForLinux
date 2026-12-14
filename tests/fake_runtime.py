@@ -6,8 +6,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from docker_ui.runtime.base import (
+    ContainerDetail,
     ContainerRuntime,
     ContainerRuntimeError,
+    ContainerSpec,
     ContainerStats,
     ContainerSummary,
     DiskUsage,
@@ -20,6 +22,8 @@ from docker_ui.runtime.base import (
     RegistryAuth,
     RuntimeInfo,
     RuntimeKind,
+    TerminalSession,
+    UnsupportedError,
     VolumeSummary,
 )
 
@@ -43,6 +47,8 @@ class FakeRuntime(ContainerRuntime):  # pylint: disable=too-many-instance-attrib
     closed: bool = False
     details: dict[str, ImageDetail] = field(default_factory=dict)
     calls: list[tuple[object, ...]] = field(default_factory=list)
+    container_details: dict[str, ContainerDetail] = field(default_factory=dict)
+    failing: set[str] = field(default_factory=set)
 
     @property
     def kind(self) -> RuntimeKind:
@@ -138,6 +144,40 @@ class FakeRuntime(ContainerRuntime):  # pylint: disable=too-many-instance-attrib
         name = path.read_text(encoding="utf-8")
         self._record("load", name)
         return (name,)
+
+    def inspect_container(self, container_id: str) -> ContainerDetail:
+        """Return the entry of `container_details`."""
+        self._check()
+        try:
+            return self.container_details[container_id]
+        except KeyError:
+            raise NotFoundError(container_id) from None
+
+    def create_container(self, spec: ContainerSpec) -> str:
+        """Record the creation; fail for names in `failing`."""
+        self._record("create", spec)
+        return "new-id"
+
+    def _act(self, action: str, identifier: str) -> None:
+        self._record(action, identifier)
+        if identifier in self.failing:
+            raise ContainerRuntimeError(f"cannot {action} {identifier}")
+
+    def start_container(self, container_id: str) -> None:
+        """Record the start."""
+        self._act("start", container_id)
+
+    def stop_container(self, container_id: str) -> None:
+        """Record the stop."""
+        self._act("stop", container_id)
+
+    def remove_container(self, container_id: str) -> None:
+        """Record the removal."""
+        self._act("remove", container_id)
+
+    def open_terminal(self, container_id: str, command: tuple[str, ...]) -> TerminalSession:
+        """Not available in tests."""
+        raise UnsupportedError("no terminal")
 
     def close(self) -> None:
         """Record that the runtime was closed."""

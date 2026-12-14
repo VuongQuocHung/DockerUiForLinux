@@ -250,6 +250,97 @@ class ImageDetail:
 
 
 @dataclass(frozen=True, slots=True)
+class PortMapping:
+    """A published or exposed container port. `host_port` None publishes nothing."""
+
+    container_port: int
+    protocol: str = "tcp"
+    host_port: int | None = None
+    host_ip: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class MountSpec:
+    """A volume name or host path mounted into a container."""
+
+    source: str
+    target: str
+    read_only: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class ContainerSpec:  # pylint: disable=too-many-instance-attributes
+    """How to create a container. Empty values keep the image's defaults.
+
+    ``env`` may hold secrets, so ``repr`` leaves it out.
+    """
+
+    image: str
+    name: str = ""
+    env: tuple[str, ...] = field(default=(), repr=False)
+    ports: tuple[PortMapping, ...] = ()
+    mounts: tuple[MountSpec, ...] = ()
+    network: str = ""
+    command: tuple[str, ...] = ()
+    entrypoint: tuple[str, ...] = ()
+    user: str = ""
+    working_dir: str = ""
+    labels: tuple[tuple[str, str], ...] = ()
+    restart_policy: str = ""
+    privileged: bool = False
+    tty: bool = False
+    stdin_open: bool = False
+    memory: int = 0
+    cpus: float = 0.0
+
+
+@dataclass(frozen=True, slots=True)
+class NetworkAttachment:
+    """A network a container is connected to."""
+
+    name: str
+    address: str = ""
+    aliases: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class ContainerDetail:
+    """``container inspect``: state plus the settings it was created with."""
+
+    id: str
+    name: str
+    image_id: str
+    state: str
+    health: str
+    exit_code: int
+    created: datetime | None
+    started: datetime | None
+    compose_project: str | None
+    networks: tuple[NetworkAttachment, ...]
+    spec: ContainerSpec
+
+
+class TerminalSession(ABC):
+    """An interactive process in a container, with a pseudo-terminal."""
+
+    @abstractmethod
+    def read(self) -> bytes:
+        """Block for output; empty bytes mean the process has ended."""
+
+    @abstractmethod
+    def write(self, data: bytes) -> None:
+        """Send keyboard input."""
+
+    @abstractmethod
+    def resize(self, rows: int, columns: int) -> None:
+        """Tell the process the size of the terminal."""
+
+    @abstractmethod
+    def close(self) -> None:
+        """End the session; a blocked `read` returns."""
+
+
+@dataclass(frozen=True, slots=True)
 class VolumeSummary:
     """One row of the volume list."""
 
@@ -417,6 +508,30 @@ class ContainerRuntime(ABC):
     @abstractmethod
     def load_image(self, path: Path) -> tuple[str, ...]:
         """Load an image archive; return the names or IDs it contained."""
+
+    @abstractmethod
+    def inspect_container(self, container_id: str) -> ContainerDetail:
+        """Return the details of a container."""
+
+    @abstractmethod
+    def create_container(self, spec: ContainerSpec) -> str:
+        """Create a container without starting it; return its ID."""
+
+    @abstractmethod
+    def start_container(self, container_id: str) -> None:
+        """Start a container."""
+
+    @abstractmethod
+    def stop_container(self, container_id: str) -> None:
+        """Stop a container; stopping a stopped one is not an error."""
+
+    @abstractmethod
+    def remove_container(self, container_id: str) -> None:
+        """Delete a container, stopping it first. Its volumes are kept."""
+
+    @abstractmethod
+    def open_terminal(self, container_id: str, command: tuple[str, ...]) -> TerminalSession:
+        """Run `command` interactively in a running container."""
 
     @abstractmethod
     def close(self) -> None:

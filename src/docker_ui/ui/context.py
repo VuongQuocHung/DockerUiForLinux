@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from docker_ui.connection.service import ConnectionService
+from docker_ui.container.service import ContainerService
 from docker_ui.image.service import ImageService
 from docker_ui.notifications import Notifier
 from docker_ui.registry.service import RegistryService
@@ -24,6 +25,7 @@ class AppContext:
     settings: SettingsStore
     registries: RegistryService
     images: ImageService
+    containers: ContainerService
 
     def run[T](  # pylint: disable=too-many-arguments,too-many-positional-arguments
         self,

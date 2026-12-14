@@ -29,6 +29,11 @@ def short_id(identifier: str) -> str:
     return identifier.removeprefix("sha256:")[:12]
 
 
+def plural(count: int, noun: str) -> str:
+    """Return ``"1 image"`` or ``"2 images"``."""
+    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
+
+
 def shares(values: Sequence[float]) -> list[float]:
     """Return each value's fraction of the total; all zeros for an empty total."""
     total = sum(max(value, 0) for value in values)

@@ -78,6 +78,12 @@ class ResourcePage(Gtk.Box):
         """Poll now instead of waiting for the next tick."""
         self._job.tick()
 
+    def reload(self) -> None:
+        """Forget the rows and the request in flight, then poll."""
+        self._job.reset()
+        self.records.clear()
+        self.refresh()
+
     def fetch(self, connection_id: str) -> Sequence[Record]:
         """Return the rows. Runs on a worker thread."""
         raise NotImplementedError

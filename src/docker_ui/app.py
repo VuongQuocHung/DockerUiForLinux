@@ -8,6 +8,8 @@ from docker_ui import __version__
 from docker_ui.connection.service import ConnectionService
 from docker_ui.connection.store import ConnectionStore
 from docker_ui.connection.systemd import SystemdUnitController
+from docker_ui.container.service import ContainerService
+from docker_ui.container.view import ContainerPage
 from docker_ui.image.service import ImageService
 from docker_ui.image.view import ImagePage
 from docker_ui.notifications import Notifier
@@ -58,6 +60,7 @@ class DockerUiApplication(Adw.Application):
             settings,
             registries,
             ImageService(connections, registries),
+            ContainerService(connections),
         )
 
     def do_activate(self) -> None:  # pylint: disable=arguments-differ
@@ -84,7 +87,7 @@ class DockerUiApplication(Adw.Application):
         return window
 
     def _create_pages(self, context: AppContext) -> tuple[Tab, ...]:
-        return (RegistryPage(context), ImagePage(context))
+        return (RegistryPage(context), ImagePage(context), ContainerPage(context))
 
     def _autoconnect(self, connection_id: str) -> bool:
         if self._window is not None:

@@ -79,6 +79,7 @@ ignored-modules = ["gi"]  # PyGObject is not installed where CI runs
 
 [tool.pylint.design]
 max-attributes = 12  # widgets keep references to many child widgets
+max-public-methods = 60  # ContainerRuntime covers every resource operation
 
 [tool.pylint.format]
 max-line-length = 100

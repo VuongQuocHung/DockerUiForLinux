@@ -122,11 +122,13 @@ Chưa kiểm với daemon thật: Podman (mới test bằng server libpod giả)
 
 ### Giai đoạn 6. Container
 
-- [ ] List: tên, image, trạng thái. Có spread mode và compose mode (gom theo label `com.docker.compose.project`, cũng là label mà podman-compose dùng).
-- [ ] Tạo từ image hoặc nhân bản từ container khác. Phần chính gồm env, port, network, volume; phần ít dùng nằm trong vùng thu gọn.
-- [ ] Dừng và xóa một hay nhiều container, hoặc một hay nhiều compose project, đều có xác nhận.
-- [ ] Dialog xem: tab Overview, tab Statistics (poll 1 giây khi tab đang mở, CPU, RAM, network IO, disk IO, có giá trị chữ), tab Terminal (VTE với exec của SDK).
-- [ ] Test: gom compose, dựng cấu hình tạo container, nhân bản, tính CPU% và các chỉ số IO.
+- [x] List: tên, image, trạng thái. Có spread mode và compose mode (gom theo label `com.docker.compose.project`, cũng là label mà podman-compose dùng).
+- [x] Tạo từ image hoặc nhân bản từ container khác. Phần chính gồm env, port, network, volume; phần ít dùng nằm trong vùng thu gọn.
+- [x] Dừng và xóa một hay nhiều container, hoặc một hay nhiều compose project, đều có xác nhận.
+- [x] Dialog xem: tab Overview, tab Statistics (poll 1 giây khi tab đang mở, CPU, RAM, network IO, disk IO, có giá trị chữ), tab Terminal (VTE với exec của SDK).
+- [x] Test: gom compose, dựng cấu hình tạo container, nhân bản, tính CPU% và các chỉ số IO.
+
+Đã kiểm trên Docker thật: tạo với đủ tùy chọn, nhân bản, thống kê, exec terminal (gõ lệnh, đổi kích thước, đóng), dừng, xóa. Chưa kiểm widget VTE vì máy dev chưa có `gir1.2-vte-3.91`, và chưa kiểm với Podman thật.
 
 ### Giai đoạn 7. Volume
 

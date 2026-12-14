@@ -22,10 +22,12 @@ from podman import PodmanClient
 from podman.api import encode_auth_header
 from podman.errors import APIError, DockerException, PodmanError
 
-from docker_ui.runtime import image_data, payload
+from docker_ui.runtime import container_data, image_data, payload
 from docker_ui.runtime.base import (
+    ContainerDetail,
     ContainerRuntime,
     ContainerRuntimeError,
+    ContainerSpec,
     ContainerStats,
     ContainerSummary,
     DiskUsage,
@@ -38,6 +40,7 @@ from docker_ui.runtime.base import (
     RegistryAuth,
     RuntimeInfo,
     RuntimeKind,
+    TerminalSession,
     UsageGroup,
     UsageKind,
     VolumeSummary,
@@ -46,6 +49,7 @@ from docker_ui.runtime.base import (
 )
 
 _CHUNK = 1024 * 1024
+_CPU_PERIOD = 100_000
 
 
 @contextmanager
@@ -348,6 +352,81 @@ class PodmanRuntime(ContainerRuntime):
             names = payload.sequence(response.json(), "Names")
         return tuple(str(name) for name in names)
 
+    def inspect_container(self, container_id: str) -> ContainerDetail:
+        """Return the details of a container."""
+        data = self._request("get", f"/containers/{quote_plus(container_id)}/json").json()
+        return container_data.container_detail(data)
+
+    def create_container(self, spec: ContainerSpec) -> str:
+        """Create a container without starting it; return its ID.
+
+        podman-py's ``create`` silently drops some options, so the libpod
+        ``SpecGenerator`` is sent as it is documented.
+        """
+        response = self._request(
+            "post",
+            "/containers/create",
+            data=json.dumps(_spec_generator(spec)),
+            headers={"Content-Type": "application/json"},
+        )
+        return payload.text(response.json(), "Id")
+
+    def start_container(self, container_id: str) -> None:
+        """Start a container."""
+        self._request("post", f"/containers/{quote_plus(container_id)}/start")
+
+    def stop_container(self, container_id: str) -> None:
+        """Stop a container."""
+        with translate_errors():
+            response = self._client.api.post(f"/containers/{quote_plus(container_id)}/stop")
+            if response.status_code != 304:  # already stopped
+                response.raise_for_status()
+
+    def remove_container(self, container_id: str) -> None:
+        """Delete a container, stopping it first. Its volumes are kept."""
+        self._request("delete", f"/containers/{quote_plus(container_id)}", params={"force": True})
+
+    def open_terminal(self, container_id: str, command: tuple[str, ...]) -> TerminalSession:
+        """Run `command` interactively in a running container."""
+        options = {
+            "AttachStdin": True,
+            "AttachStdout": True,
+            "AttachStderr": True,
+            "Tty": True,
+            "Cmd": list(command),
+            "Env": ["TERM=xterm-256color"],
+        }
+        created = self._request(
+            "post",
+            f"/containers/{quote_plus(container_id)}/exec",
+            data=json.dumps(options),
+            headers={"Content-Type": "application/json"},
+        )
+        exec_id = payload.text(created.json(), "Id")
+        response = self._request(
+            "post",
+            f"/exec/{exec_id}/start",
+            data=json.dumps({"Detach": False, "Tty": True}),
+            headers={
+                "Content-Type": "application/json",
+                "Connection": "Upgrade",
+                "Upgrade": "tcp",
+            },
+            stream=True,
+        )
+        # The upgraded stream is read through the response's buffer, which may
+        # already hold output that arrived with the headers.
+        buffered = response.raw._fp.fp  # pylint: disable=protected-access
+        connection: socket.socket = buffered.raw._sock  # pylint: disable=protected-access
+        connection.settimeout(None)
+
+        def resize(rows: int, columns: int) -> None:
+            self._request("post", f"/exec/{exec_id}/resize", params={"h": rows, "w": columns})
+
+        return container_data.SocketTerminal(
+            lambda: buffered.read1(_CHUNK), connection, resize, response.close
+        )
+
     def _request(self, method: str, path: str, **options: Any) -> Any:
         """Call a libpod endpoint and raise the translated error on failure."""
         with translate_errors():
@@ -389,3 +468,58 @@ class PodmanRuntime(ContainerRuntime):
             name=payload.text(item, "Actor", "Attributes", "name")
             or payload.text(item, "Actor", "ID"),
         )
+
+
+def _spec_generator(spec: ContainerSpec) -> dict[str, object]:
+    """Map a `ContainerSpec` to libpod's ``SpecGenerator``."""
+    volumes, mounts = [], []
+    for mount in spec.mounts:
+        options = ["ro"] if mount.read_only else ["rw"]
+        if mount.source.startswith("/"):
+            mounts.append(
+                {
+                    "type": "bind",
+                    "source": mount.source,
+                    "destination": mount.target,
+                    "options": ["rbind", *options],
+                }
+            )
+        else:
+            volumes.append({"Name": mount.source, "Dest": mount.target, "Options": options})
+    limits: dict[str, object] = {}
+    if spec.memory:
+        limits["memory"] = {"limit": spec.memory}
+    if spec.cpus:
+        limits["cpu"] = {"period": _CPU_PERIOD, "quota": int(spec.cpus * _CPU_PERIOD)}
+    body: dict[str, object] = {
+        "image": spec.image,
+        "name": spec.name,
+        "command": list(spec.command),
+        "entrypoint": list(spec.entrypoint),
+        "env": dict(item.split("=", 1) for item in spec.env if "=" in item),
+        "user": spec.user,
+        "work_dir": spec.working_dir,
+        "labels": dict(spec.labels),
+        "portmappings": [
+            {
+                "container_port": port.container_port,
+                "host_port": port.host_port or 0,  # 0 lets Podman choose
+                "host_ip": port.host_ip,
+                "protocol": port.protocol,
+            }
+            for port in spec.ports
+        ],
+        "volumes": volumes,
+        "mounts": mounts,
+        "restart_policy": spec.restart_policy,
+        "privileged": spec.privileged,
+        "terminal": spec.tty,
+        "stdin": spec.stdin_open,
+        "resource_limits": limits,
+    }
+    if spec.network in ("host", "none"):
+        body["netns"] = {"nsmode": spec.network}
+    elif spec.network:
+        body["netns"] = {"nsmode": "bridge"}
+        body["Networks"] = {spec.network: {}}
+    return {key: value for key, value in body.items() if value}

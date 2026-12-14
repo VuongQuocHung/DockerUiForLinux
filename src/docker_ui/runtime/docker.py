@@ -8,17 +8,21 @@ for polling. See https://docker-py.readthedocs.io/en/stable/api.html.
 from __future__ import annotations
 
 import io
+import socket
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 from docker.client import DockerClient
 from docker.errors import APIError, DockerException
 from docker.utils import parse_repository_tag
 
-from docker_ui.runtime import image_data, payload
+from docker_ui.runtime import container_data, image_data, payload
 from docker_ui.runtime.base import (
+    ContainerDetail,
     ContainerRuntime,
+    ContainerSpec,
     ContainerStats,
     ContainerSummary,
     DiskUsage,
@@ -30,6 +34,7 @@ from docker_ui.runtime.base import (
     RegistryAuth,
     RuntimeInfo,
     RuntimeKind,
+    TerminalSession,
     UsageGroup,
     UsageKind,
     VolumeSummary,
@@ -38,6 +43,7 @@ from docker_ui.runtime.base import (
 )
 
 _ACTIVE_STATES = ("running", "paused", "restarting")
+_CHUNK = 65536
 
 
 @contextmanager
@@ -278,6 +284,66 @@ class DockerRuntime(ContainerRuntime):
                     loaded.append(name.partition(":")[2].strip())
         return tuple(loaded)
 
+    def inspect_container(self, container_id: str) -> ContainerDetail:
+        """Return the details of a container."""
+        with translate_errors():
+            data = self._client.api.inspect_container(container_id)
+        return container_data.container_detail(data)
+
+    def create_container(self, spec: ContainerSpec) -> str:
+        """Create a container without starting it; return its ID."""
+        with translate_errors():
+            container = self._client.containers.create(
+                spec.image, list(spec.command) or None, **_create_options(spec)
+            )
+        return str(container.id)
+
+    def start_container(self, container_id: str) -> None:
+        """Start a container."""
+        with translate_errors():
+            self._client.api.start(container_id)
+
+    def stop_container(self, container_id: str) -> None:
+        """Stop a container."""
+        with translate_errors():
+            self._client.api.stop(container_id)
+
+    def remove_container(self, container_id: str) -> None:
+        """Delete a container, stopping it first. Its volumes are kept."""
+        with translate_errors():
+            self._client.api.remove_container(container_id, force=True)
+
+    def open_terminal(self, container_id: str, command: tuple[str, ...]) -> TerminalSession:
+        """Run `command` interactively in a running container."""
+        api = self._client.api
+        with translate_errors():
+            exec_id = api.exec_create(
+                container_id,
+                list(command),
+                stdin=True,
+                tty=True,
+                environment=["TERM=xterm-256color"],
+            )["Id"]
+            stream = api.exec_start(exec_id, tty=True, socket=True)
+            connection: socket.socket = getattr(stream, "_sock", stream)
+            connection.settimeout(None)
+
+        def resize(rows: int, columns: int) -> None:
+            with translate_errors():
+                api.exec_resize(exec_id, height=rows, width=columns)
+
+        def release() -> None:
+            # docker-py hangs the HTTP response on the socket; closing it first
+            # keeps its finalizer from flushing an already closed file.
+            response = getattr(stream, "_response", None)
+            if response is not None:
+                response.close()
+            stream.close()
+
+        return container_data.SocketTerminal(
+            lambda: connection.recv(_CHUNK), connection, resize, release
+        )
+
     def close(self) -> None:
         """Release the connection."""
         self._client.close()
@@ -366,3 +432,34 @@ class DockerRuntime(ContainerRuntime):
                 if not payload.boolean(item, "InUse")
             ),
         )
+
+
+def _create_options(spec: ContainerSpec) -> dict[str, Any]:
+    """Map a `ContainerSpec` to the keyword arguments of ``containers.create``."""
+    ports: dict[str, list[object]] = {}
+    for port in spec.ports:
+        host: object = port.host_port
+        if port.host_ip:
+            host = (port.host_ip, port.host_port)
+        ports.setdefault(f"{port.container_port}/{port.protocol}", []).append(host)
+    options: dict[str, Any] = {
+        "name": spec.name,
+        "environment": list(spec.env),
+        "ports": ports,
+        "volumes": [
+            f"{mount.source}:{mount.target}:{'ro' if mount.read_only else 'rw'}"
+            for mount in spec.mounts
+        ],
+        "network": spec.network,
+        "entrypoint": list(spec.entrypoint),
+        "user": spec.user,
+        "working_dir": spec.working_dir,
+        "labels": dict(spec.labels),
+        "restart_policy": {"Name": spec.restart_policy} if spec.restart_policy else None,
+        "privileged": spec.privileged,
+        "tty": spec.tty,
+        "stdin_open": spec.stdin_open,
+        "mem_limit": spec.memory,
+        "nano_cpus": int(spec.cpus * 1_000_000_000),
+    }
+    return {key: value for key, value in options.items() if value}
