@@ -1,0 +1,96 @@
+[project]
+name = "docker-ui"
+version = "0.1.0"
+description = "Native GNOME (GTK 4 / Libadwaita) UI to manage Docker and Podman, rootless and rootful."
+readme = "README.md"
+license = "MIT"
+authors = [
+    { name = "VuongQuocHung", email = "qhung8a@gmail.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "docker>=7.2.0",
+    "podman>=5.8.0",
+]
+
+[project.scripts]
+docker-ui = "docker_ui.__main__:main"
+
+[build-system]
+requires = ["uv_build>=0.13.15,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.1",
+    "pre-commit>=4.7.0",
+    "pyinstaller>=6.22.3",
+    "pylint>=4.2.0",
+    "ruff>=0.17.7",
+]
+# PyGObject/pycairo have no prebuilt Linux wheels: building them needs the
+# system packages listed in README.md (libgirepository-2.0-dev, libcairo2-dev,
+# gobject-introspection, and the GTK 4 / Libadwaita / Vte dev headers for the
+# typelibs). `uv sync --group dev` (used by CI) never builds this group.
+gui = [
+    "pygobject",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # import sorting
+    "UP",  # pyupgrade: modern Python syntax
+    "B",   # bugbear
+    "C90", # mccabe complexity
+    "N",   # PEP 8 naming
+    "D1",  # pydocstyle: every public module/class/function needs a docstring
+    "ANN", # flags missing type annotations
+    "SIM", # flake8-simplify
+    "RUF", # ruff-specific checks
+]
+ignore = [
+    "ANN401", # Any is allowed where the SDKs or GI truly return it
+]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.pylint.main]
+py-version = "3.13"
+ignore-paths = ["^.venv/.*$"]
+
+[tool.pylint."messages control"]
+disable = [
+    "too-few-public-methods", # common and fine for small DTOs/dataclasses
+    "duplicate-code",         # noisy across the per-resource model/service/view triads
+]
+
+[tool.pylint.format]
+max-line-length = 100
+
+[tool.pylint.basic]
+good-names = ["i", "j", "k", "id", "ok"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+warn_unreachable = true
+warn_unused_ignores = true
+show_error_codes = true
+
+[[tool.mypy.overrides]]
+module = ["docker.*", "podman.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# GI typelibs (gi.repository.*) have no bundled type stubs.
+module = ["gi.*"]
+ignore_missing_imports = true
