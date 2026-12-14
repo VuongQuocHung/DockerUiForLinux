@@ -1,0 +1,334 @@
+"""The runtime-neutral interface, its data transfer objects and its errors.
+
+``docker.py`` and ``podman.py`` adapt their SDK to `ContainerRuntime`, so the
+rest of the application never sees an SDK type or an SDK exception.
+
+This stage defines the read operations. Operations that change resources are
+added to the interface by the stage that builds the matching resource module.
+"""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+from pathlib import Path
+from urllib.parse import urlsplit
+
+
+class RuntimeKind(StrEnum):
+    """Which container engine an endpoint belongs to."""
+
+    DOCKER = "docker"
+    PODMAN = "podman"
+
+
+class RuntimeMode(StrEnum):
+    """Whether the engine runs as the user or as the system."""
+
+    ROOTLESS = "rootless"
+    ROOTFUL = "rootful"
+
+
+class ContainerRuntimeError(Exception):
+    """Base class of every error raised by a `ContainerRuntime`."""
+
+
+class RuntimeUnavailableError(ContainerRuntimeError):
+    """The daemon could not be reached."""
+
+
+class PermissionRequiredError(ContainerRuntimeError):
+    """The current session is not allowed to perform the operation."""
+
+
+class NotFoundError(ContainerRuntimeError):
+    """The requested resource does not exist."""
+
+
+class InUseError(ContainerRuntimeError):
+    """The daemon refused because the resource conflicts with its current state."""
+
+
+class UnsupportedError(ContainerRuntimeError):
+    """The engine does not offer the operation."""
+
+
+_STATUS_ERRORS: dict[int, type[ContainerRuntimeError]] = {
+    401: PermissionRequiredError,
+    403: PermissionRequiredError,
+    404: NotFoundError,
+    409: InUseError,
+    501: UnsupportedError,
+}
+
+
+def error_from(
+    cause: BaseException, status: int | None = None, message: str = ""
+) -> ContainerRuntimeError:
+    """Translate an SDK or transport failure into a `ContainerRuntimeError`.
+
+    Args:
+        cause: the exception the SDK raised.
+        status: the HTTP status of the daemon's answer, or None when there
+            was no answer.
+        message: the daemon's explanation; defaults to the cause's text.
+    """
+    message = message or str(cause)
+    if _is_permission_denied(cause):
+        return PermissionRequiredError(message)
+    if status is None:
+        return RuntimeUnavailableError(message)
+    return _STATUS_ERRORS.get(status, ContainerRuntimeError)(message)
+
+
+def _is_permission_denied(cause: BaseException) -> bool:
+    """Look for an EACCES hidden inside the SDKs' layers of wrapping."""
+    pending: list[object] = [cause]
+    seen: set[int] = set()
+    while pending:
+        item = pending.pop()
+        if not isinstance(item, BaseException) or id(item) in seen:
+            continue
+        if isinstance(item, PermissionError):
+            return True
+        seen.add(id(item))
+        pending += [item.__cause__, item.__context__, getattr(item, "reason", None), *item.args]
+    return False
+
+
+def compose_project(labels: Mapping[str, object]) -> str | None:
+    """Return the compose project named by a container's labels, if any."""
+    for key in ("com.docker.compose.project", "io.podman.compose.project"):
+        value = labels.get(key)
+        if isinstance(value, str) and value:
+            return value
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class TlsConfig:
+    """TLS material for a TCP endpoint. Holds file paths, never key contents."""
+
+    ca_cert: Path | None = None
+    client_cert: Path | None = None
+    client_key: Path | None = None
+    skip_verify: bool = False
+
+    def __post_init__(self) -> None:
+        """Reject a client certificate without its key, or the reverse."""
+        if (self.client_cert is None) != (self.client_key is None):
+            raise ValueError("The client certificate and client key must be given together")
+
+
+@dataclass(frozen=True, slots=True)
+class Endpoint:
+    """Where and how to reach one daemon."""
+
+    runtime: RuntimeKind
+    url: str
+    tls: TlsConfig | None = None
+    identity: Path | None = None
+
+    def __post_init__(self) -> None:
+        """Validate the URL scheme and the options that depend on it."""
+        if self.scheme not in ("unix", "tcp", "ssh"):
+            raise ValueError("The endpoint must start with unix://, tcp:// or ssh://")
+        if urlsplit(self.url).password is not None:
+            # Endpoints are displayed and logged, so they must not carry secrets.
+            raise ValueError("The endpoint must not contain a password")
+        if self.tls is not None and self.scheme != "tcp":
+            raise ValueError("TLS applies to tcp:// endpoints only")
+        if self.identity is not None and self.scheme != "ssh":
+            raise ValueError("An identity file applies to ssh:// endpoints only")
+
+    @property
+    def scheme(self) -> str:
+        """Return the URL scheme of the endpoint."""
+        return urlsplit(self.url).scheme
+
+
+@dataclass(frozen=True, slots=True)
+class RuntimeInfo:
+    """What the ``info`` API reports about a daemon.
+
+    ``disk_total`` and ``disk_used`` are None when the daemon does not report
+    the capacity of its storage directory.
+    """
+
+    server_version: str
+    operating_system: str
+    architecture: str
+    rootless: bool
+    disk_total: int | None = None
+    disk_used: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ImageSummary:
+    """One row of the image list."""
+
+    id: str
+    tags: tuple[str, ...]
+    size: int
+    created: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class ContainerSummary:
+    """One row of the container list, running or not."""
+
+    id: str
+    name: str
+    image: str
+    state: str
+    compose_project: str | None
+    created: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class VolumeSummary:
+    """One row of the volume list."""
+
+    name: str
+    driver: str
+
+
+@dataclass(frozen=True, slots=True)
+class NetworkSummary:
+    """One row of the network list."""
+
+    id: str
+    name: str
+    driver: str
+
+
+@dataclass(frozen=True, slots=True)
+class ContainerStats:
+    """A single resource-usage sample of a running container.
+
+    ``cpu_percent`` uses 100 for one fully busy core, and is None when it
+    cannot be known yet. The network and block counters are totals since the
+    container started.
+    """
+
+    cpu_percent: float | None
+    memory_used: int
+    memory_limit: int
+    network_received: int
+    network_sent: int
+    block_read: int
+    block_written: int
+
+
+class UsageKind(StrEnum):
+    """A storage category reported by ``system df``."""
+
+    IMAGES = "images"
+    CONTAINERS = "containers"
+    VOLUMES = "volumes"
+    BUILD_CACHE = "build_cache"
+
+
+@dataclass(frozen=True, slots=True)
+class UsageGroup:
+    """Storage used by one category. Sizes are in bytes."""
+
+    kind: UsageKind
+    total: int
+    active: int
+    size: int
+    reclaimable: int
+
+
+@dataclass(frozen=True, slots=True)
+class DiskUsage:
+    """Result of ``system df``: only the categories the engine reports."""
+
+    groups: tuple[UsageGroup, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Event:
+    """One entry of the ``system events`` stream."""
+
+    time: datetime | None
+    kind: str
+    action: str
+    name: str
+
+
+class EventStream:
+    """A live event stream that another thread can stop.
+
+    Iterating blocks until the next event arrives, so it belongs on a worker
+    thread; `close` ends the iteration.
+    """
+
+    def __init__(self, events: Iterator[Event], close: Callable[[], None]) -> None:
+        """Wrap an event iterator and the function that stops its source."""
+        self._events = events
+        self._close = close
+
+    def __iter__(self) -> Iterator[Event]:
+        """Return the underlying event iterator."""
+        return self._events
+
+    def close(self) -> None:
+        """Stop the stream."""
+        self._close()
+
+
+class ContainerRuntime(ABC):
+    """A connected Docker or Podman daemon.
+
+    Every method may block on network I/O, so callers run them off the GTK
+    main thread. Every failure is raised as a `ContainerRuntimeError`.
+    """
+
+    @property
+    @abstractmethod
+    def kind(self) -> RuntimeKind:
+        """Return the engine behind this connection."""
+
+    @abstractmethod
+    def ping(self) -> None:
+        """Check that the daemon answers."""
+
+    @abstractmethod
+    def info(self) -> RuntimeInfo:
+        """Return the daemon's version and platform."""
+
+    @abstractmethod
+    def list_images(self) -> tuple[ImageSummary, ...]:
+        """Return the images stored by the daemon."""
+
+    @abstractmethod
+    def list_containers(self) -> tuple[ContainerSummary, ...]:
+        """Return all containers, including stopped ones."""
+
+    @abstractmethod
+    def list_volumes(self) -> tuple[VolumeSummary, ...]:
+        """Return the volumes."""
+
+    @abstractmethod
+    def list_networks(self) -> tuple[NetworkSummary, ...]:
+        """Return the networks."""
+
+    @abstractmethod
+    def container_stats(self, container_id: str) -> ContainerStats:
+        """Return one usage sample of a container."""
+
+    @abstractmethod
+    def disk_usage(self) -> DiskUsage:
+        """Return storage usage (``system df``). This call can be slow."""
+
+    @abstractmethod
+    def events(self) -> EventStream:
+        """Open the live ``system events`` stream."""
+
+    @abstractmethod
+    def close(self) -> None:
+        """Release the connection."""

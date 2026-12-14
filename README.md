@@ -6,7 +6,7 @@ The full product and engineering specification lives in [REQUIREMENTS.md](REQUIR
 
 ## Status
 
-Early development. The project foundation (tooling, logging, settings) is in place; the GTK application shell and the resource modules (registry, image, container, volume, network, system) are not implemented yet — see the roadmap for the current stage.
+Early development. The project foundation (tooling, logging, settings) and the Docker/Podman runtime layer are in place; the GTK application shell and the resource modules (registry, image, container, volume, network, system) are not implemented yet — see the roadmap for the current stage.
 
 ## System requirements
 

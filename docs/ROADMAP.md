@@ -71,13 +71,16 @@ Mục tiêu: có bộ khung chuẩn để mọi giai đoạn sau chỉ cần th�
 
 Mục tiêu: một interface chung cho Docker và Podman, cả rootless lẫn rootful.
 
-- [ ] `runtime/base.py`: ABC `ContainerRuntime`, các DTO (`RuntimeInfo`, `ImageSummary`, `ContainerSummary`, `VolumeSummary`, `NetworkSummary`, `DiskUsage`, `Event`, `ContainerStats`…), và hệ exception.
-- [ ] `runtime/docker.py`: adapter Docker SDK, ánh xạ `docker.errors.*` sang exception chung.
-- [ ] `runtime/podman.py`: adapter podman-py, kèm REST libpod cho phần SDK thiếu.
-- [ ] Factory tạo client từ endpoint `unix://`, `tcp://` (có TLS) và `ssh://` (có identity).
-- [ ] `runtime/detect.py`: dò `/run/docker.sock`, `$XDG_RUNTIME_DIR/docker.sock`, `$XDG_RUNTIME_DIR/podman/podman.sock` và `/run/podman/podman.sock`, đồng thời dò unit systemd tương ứng.
-- [ ] `FakeRuntime` cho test, cùng test cho phần phát hiện runtime và ánh xạ lỗi.
-- [ ] Spike: kiểm tra podman-py có hỗ trợ volume export/import, network update và SSH không, rồi ghi kết quả vào mục Rủi ro.
+- [x] `runtime/base.py`: ABC `ContainerRuntime`, các DTO, `Endpoint`, và hệ exception. Giai đoạn này chỉ gồm thao tác đọc; thao tác thay đổi resource được thêm vào interface ở giai đoạn của resource đó (5–9).
+- [x] `runtime/docker.py`: adapter Docker SDK, ánh xạ `docker.errors.*` sang exception chung.
+- [x] `runtime/podman.py`: adapter podman-py, gọi thẳng REST libpod cho stats và stream sự kiện.
+- [x] `runtime/factory.py`: tạo runtime từ endpoint `unix://`, `tcp://` (TLS chỉ với Docker) và `ssh://` (có identity).
+- [x] `runtime/ssh_tunnel.py`: chuyển tiếp socket bằng `ssh -L`, giữ nguyên việc kiểm tra host key.
+- [x] `runtime/detect.py`: dò socket và unit systemd của Docker, Podman.
+- [x] `FakeRuntime` cho test, cùng test cho phát hiện runtime và ánh xạ lỗi.
+- [x] Spike podman-py (kết quả ở mục Rủi ro).
+
+Chưa kiểm với daemon thật: Podman (mới test bằng server libpod giả), SSH tới máy khác, TCP/TLS, và `container_stats` khi có container đang chạy. Để lại cho smoke test ở giai đoạn 12, hoặc sớm hơn khi có môi trường.
 
 ### Giai đoạn 3. Connection (lõi)
 
@@ -174,7 +177,10 @@ Mục tiêu: một interface chung cho Docker và Podman, cả rootless lẫn ro
 
 | Rủi ro | Cách xử lý |
 |---|---|
-| podman-py có thể thiếu volume export/import, network update hoặc SSH. | Spike ở giai đoạn 2. Bù bằng REST libpod trong `runtime/podman.py`. |
+| podman-py 5.8 có `volume export_archive/import_archive` nhưng giữ cả file tar trong RAM. | Giai đoạn 7 dùng `client.api` với `stream=True`. |
+| podman-py không có network update. | Giai đoạn 8 gọi `POST /networks/{name}/update` qua `client.api`; cần đối chiếu body với tài liệu libpod. |
+| podman-py bỏ qua cấu hình TLS. | `factory.connect` từ chối Podman kèm TLS (`UnsupportedError`). Dùng `ssh://`. |
+| SSH của podman-py tắt kiểm tra host key; docker-py cần paramiko và không nhận identity. | Đã thay bằng `runtime/ssh_tunnel.py` dùng `ssh` của hệ thống. Máy phải tin host key từ trước, và khóa có passphrase phải nằm trong ssh-agent. |
 | Bundle GTK 4, libadwaita và VTE vào PyInstaller onefile có thể lỗi khi máy đích khác phiên bản. | Thử build sớm, có thể ngay sau giai đoạn 4. Cân nhắc chỉ gom typelib và dùng thư viện hệ thống. |
 | Docker không có API sao chép image trực tiếp giữa hai daemon; Podman có `image scp`. | Chỉ hiện phương thức "trực tiếp" khi cặp runtime hỗ trợ. Các trường hợp khác đi qua Bridge. |
 | `PyGObject` cài từ PyPI cần `libgirepository-2.0-dev` và `libcairo2-dev` trên máy dev. | Ghi vào README. CI không cài group `gui`. |
