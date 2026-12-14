@@ -14,3 +14,6 @@ __pycache__/
 build/
 dist/
 *.spec.bak
+
+# Local GUI environment (system PyGObject)
+.venv-gui/

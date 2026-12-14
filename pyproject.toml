@@ -77,6 +77,9 @@ disable = [
 [tool.pylint.typecheck]
 ignored-modules = ["gi"]  # PyGObject is not installed where CI runs
 
+[tool.pylint.design]
+max-attributes = 12  # widgets keep references to many child widgets
+
 [tool.pylint.format]
 max-line-length = 100
 
@@ -99,3 +102,10 @@ ignore_missing_imports = true
 # GI typelibs (gi.repository.*) have no bundled type stubs.
 module = ["gi.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# GTK widgets subclass types that are Any without stubs.
+module = ["docker_ui.ui.*", "docker_ui.*.view", "docker_ui.app", "docker_ui.shell"]
+disallow_subclassing_any = false
+disallow_untyped_decorators = false
+warn_return_any = false

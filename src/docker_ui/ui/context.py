@@ -1,0 +1,56 @@
+"""What every view needs from the application."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from docker_ui.connection.service import ConnectionService
+from docker_ui.notifications import Notifier
+from docker_ui.runtime.base import PermissionRequiredError
+from docker_ui.settings import SettingsStore
+from docker_ui.tasks import TaskRunner
+
+
+@dataclass
+class AppContext:
+    """Services shared by the views, and one way to run an action."""
+
+    connections: ConnectionService
+    tasks: TaskRunner
+    notifier: Notifier
+    settings: SettingsStore
+
+    def run[T](  # pylint: disable=too-many-arguments,too-many-positional-arguments
+        self,
+        work: Callable[[], T],
+        failure: str,
+        success: str = "",
+        done: Callable[[T], None] | None = None,
+        label: str | None = None,
+    ) -> None:
+        """Run `work` off the main thread and report how it ended.
+
+        Args:
+            work: the blocking call.
+            failure: headline if it raises.
+            success: headline if it returns; nothing is reported when empty.
+            done: receives the result on the main thread.
+            label: marks a background operation, which is logged.
+        """
+
+        def succeeded(result: T) -> None:
+            if success:
+                self.notifier.notify(success)
+            if done is not None:
+                done(result)
+
+        def failed(error: Exception) -> None:
+            title = (
+                "Permission was not granted"
+                if isinstance(error, PermissionRequiredError)
+                else failure
+            )
+            self.notifier.notify(title, str(error))
+
+        self.tasks.run(work, succeeded, failed, label)

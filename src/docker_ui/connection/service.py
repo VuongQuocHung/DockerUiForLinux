@@ -79,6 +79,12 @@ class ConnectionService:
         self._sleep = sleep
         self._sessions: dict[str, ContainerRuntime] = {}
         self._lock = threading.Lock()
+        # Profiles that failed; not retried until their socket reappears.
+        self._failed: set[str] = set()
+
+    def switch_to(self, connection_id: str) -> None:
+        """Record that the user switched to another connection."""
+        _LOGGER.info("Switched connection: %s", describe(self.get(connection_id)))
 
     def connections(self) -> tuple[Connection, ...]:
         """Return all profiles."""
@@ -172,9 +178,11 @@ class ConnectionService:
             runtime = self._connector(connection.to_endpoint())
         except (ContainerRuntimeError, ValueError) as error:
             _LOGGER.warning("Connection failed: %s: %s", describe(connection), error)
+            self._failed.add(connection_id)
             raise
         with self._lock:
             winner = self._sessions.setdefault(connection_id, runtime)
+        self._failed.discard(connection_id)
         if winner is not runtime:
             runtime.close()
         else:
@@ -198,16 +206,23 @@ class ConnectionService:
         return self.require_runtime(connection_id).info()
 
     def ready_to_autoconnect(self) -> tuple[str, ...]:
-        """Return profiles that should connect now: a local socket has appeared."""
+        """Return profiles that should connect now: a local socket has appeared.
+
+        A profile that failed is left alone until its socket has gone away and
+        come back, so a permission problem is not retried every few seconds.
+        """
         ready = []
         for item in self._store.all():
             parts = urlsplit(item.endpoint)
-            if (
+            if parts.scheme != "unix":
+                continue
+            if not os.path.exists(parts.path):
+                self._failed.discard(item.id)
+            elif (
                 item.enabled
                 and item.autoconnect
-                and parts.scheme == "unix"
+                and item.id not in self._failed
                 and self.runtime(item.id) is None
-                and os.path.exists(parts.path)
             ):
                 ready.append(item.id)
         return tuple(ready)

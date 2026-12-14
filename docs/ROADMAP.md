@@ -84,25 +84,27 @@ Chưa kiểm với daemon thật: Podman (mới test bằng server libpod giả)
 
 ### Giai đoạn 3. Connection (lõi)
 
-- [ ] `connection/model.py`: `Connection` với các trường id (uuid4), name, description, runtime, mode, endpoint, tls, identity, autostart, autoconnect, enabled. Tên hiển thị tự sinh khi `name` trống. Validate endpoint (TLS chỉ cho TCP, SSH chỉ khi runtime hỗ trợ).
-- [ ] `connection/store.py`: đọc và ghi JSON. Profile do phát hiện tự động không bị thêm trùng.
-- [ ] `connection/service.py`: thêm, sửa, xóa, bật và tắt, kết nối, lấy `info`, autoconnect khi runtime sẵn sàng. Log ghi id, tên, runtime, mode và endpoint, không ghi bí mật.
-- [ ] `SystemdUnitController`: start và stop unit qua D-Bus, có Polkit cho mức hệ thống. Kết quả được cấp hoặc bị từ chối được ghi log, và thao tác dừng khi người dùng từ chối.
-- [ ] Test: model, store, service (dùng `FakeRuntime`), controller (mock D-Bus).
+- [x] `connection/model.py`: `Connection` với các trường id (uuid4), name, description, runtime, mode, endpoint, tls, identity, autostart, autoconnect, enabled. Tên hiển thị tự sinh khi `name` trống. Validate endpoint (TLS chỉ cho TCP, SSH chỉ khi runtime hỗ trợ).
+- [x] `connection/store.py`: đọc và ghi JSON. Profile do phát hiện tự động không bị thêm trùng.
+- [x] `connection/service.py`: thêm, sửa, xóa, bật và tắt, kết nối, lấy `info`, autoconnect khi runtime sẵn sàng. Log ghi id, tên, runtime, mode và endpoint, không ghi bí mật.
+- [x] `SystemdUnitController`: start và stop unit qua D-Bus, có Polkit cho mức hệ thống. Kết quả được cấp hoặc bị từ chối được ghi log, và thao tác dừng khi người dùng từ chối.
+- [x] Test: model, store, service (dùng `FakeRuntime`), controller (mock D-Bus).
 
 ### Giai đoạn 4. Khung UI và polling
 
-- [ ] `app.py`: `Adw.Application` id `docker-ui`, nối settings, log, poll và app shell (bản tạm).
-- [ ] `ui/window.py`: `AdwApplicationWindow`, `AdwToolbarView`, header bar đổi control theo tab, kích thước tối thiểu, và breakpoint để sidebar thành một trang có nút quay lại.
-- [ ] `ui/connection_sidebar.py`: nút vuông 48×48 hiện hai chữ cái đầu, tooltip tên đầy đủ, đánh dấu connection đang chọn, nút thêm ở cuối.
-- [ ] `ui/resource_tabs.py`: `AdwViewStack` cùng `AdwViewSwitcher` cho 6 tab.
-- [ ] `polling.py`: `timeout_add_seconds`, mỗi view chỉ một lượt đang chạy (bỏ nhịp khi lượt trước chưa xong), dừng khi cửa sổ ẩn hoặc rời tab, hủy khi đổi connection, giữ state cũ khi lỗi và ghi log lỗi một lần mỗi chuỗi.
-- [ ] `BackgroundTaskRunner` và `Notifier` (toast hoặc thông báo hệ thống).
-- [ ] List base dùng `GtkColumnView`: sắp xếp có mũi tên, checkbox, nút xóa và nút dừng trên từng hàng, bấm hàng để mở dialog xem, `AdwStatusPage` khi trống, cập nhật model tại chỗ (giữ selection và vị trí cuộn).
-- [ ] Dialog xác nhận dùng chung (`AdwAlertDialog`, động từ cụ thể, Esc để hủy, Enter không kích hoạt thao tác phá hủy) và khung action dialog (nút xác nhận chỉ bật khi đủ trường).
-- [ ] `ui/charts.py`: biểu đồ cơ cấu (thanh hoặc vòng) và biểu đồ đường theo thời gian, luôn kèm nhãn giá trị.
-- [ ] `connection/view.py`: dialog thêm (có tùy chọn kết nối ngay), sửa (thay bí mật mà không hiện giá trị cũ), xóa, xem (kèm `info`).
-- [ ] Test: logic lập lịch của poller (không cần GLib thật) và các hàm tính của biểu đồ.
+- [x] `app.py`: `Adw.Application` id `io.github.vuongquochung.docker-ui` (GApplication bắt buộc id có dấu chấm; tên file và SNI vẫn là `docker-ui`), nối settings, log và poll. App shell làm ở giai đoạn 10.
+- [x] `ui/window.py`: `AdwApplicationWindow`, `AdwToolbarView`, header bar đổi control theo tab, kích thước tối thiểu, và breakpoint để sidebar thành một trang có nút quay lại.
+- [x] `ui/connection_sidebar.py`: nút vuông 48×48 hiện hai chữ cái đầu, tooltip tên đầy đủ, đánh dấu connection đang chọn, nút thêm ở cuối.
+- [x] `ui/resource_tabs.py`: `AdwViewStack` cùng `AdwViewSwitcher` cho 6 tab.
+- [x] `polling.py`: `timeout_add_seconds`, mỗi view chỉ một lượt đang chạy (bỏ nhịp khi lượt trước chưa xong), dừng khi cửa sổ ẩn hoặc rời tab, hủy khi đổi connection, giữ state cũ khi lỗi và ghi log lỗi một lần mỗi chuỗi.
+- [x] `BackgroundTaskRunner` và `Notifier` (toast hoặc thông báo hệ thống).
+- [x] List base dùng `GtkColumnView`: sắp xếp có mũi tên, checkbox, nút xóa và nút dừng trên từng hàng, bấm hàng để mở dialog xem, `AdwStatusPage` khi trống, cập nhật model tại chỗ (giữ selection và vị trí cuộn).
+- [x] Dialog xác nhận dùng chung (`AdwAlertDialog`, động từ cụ thể, Esc để hủy, Enter không kích hoạt thao tác phá hủy) và khung action dialog (nút xác nhận chỉ bật khi đủ trường).
+- [x] `ui/charts.py`: biểu đồ cơ cấu (thanh hoặc vòng) và biểu đồ đường theo thời gian, luôn kèm nhãn giá trị.
+- [x] `connection/view.py`: dialog thêm (có tùy chọn kết nối ngay), sửa (thay bí mật mà không hiện giá trị cũ), xóa, xem (kèm `info`).
+- [x] Test: logic lập lịch của poller (không cần GLib thật) và các hàm tính của biểu đồ.
+
+Đã chạy thử trên Docker 29 thật (broadway, không mở cửa sổ trên desktop). Chưa kiểm: hộp thoại Polkit khi start/stop runtime mức hệ thống.
 
 ### Giai đoạn 5. Registry và Image
 
