@@ -57,15 +57,15 @@ Thứ tự này đi từ lõi không cần GTK (giai đoạn 1–3) sang khung U
 
 Mục tiêu: có bộ khung chuẩn để mọi giai đoạn sau chỉ cần thêm code.
 
-- [ ] Tạo dự án bằng `uv init --package` theo src layout `src/docker_ui`, `requires-python = ">=3.13"`, entry point `docker-ui`.
-- [ ] Tạo các dependency group `dev` và `gui` bằng `uv add`, rồi commit `uv.lock`.
-- [ ] Cấu hình ruff, pylint và mypy (strict, hạn chế `Any`) trong `pyproject.toml`.
-- [ ] Viết `.pre-commit-config.yaml`: hook chung (trailing-whitespace, end-of-file-fixer, check-yaml, check-toml), ruff, ruff-format, mypy, pylint.
-- [ ] Viết `.github/workflows/ci.yml`: chạy trên PR vào `main` và push lên `main`, gồm setup-uv, Python 3.13, `uv sync --frozen --group dev`, ruff, pylint, mypy và `unittest`.
-- [ ] `logging_config.py`: đường dẫn `$XDG_STATE_HOME` (chỉ nhận đường dẫn tuyệt đối, nếu không thì dùng `~/.local/state`), thư mục 0700 và file 0600, `RotatingFileHandler` 5 MiB với 3 bản cũ, timestamp có múi giờ, mức INFO, báo lỗi một lần khi không mở được file, hook `sys.excepthook`.
-- [ ] `settings.py`: ba mục `run_in_background` (mặc định bật), `autostart` (tắt), `notifications` (bật), lưu JSON và ghi log khi đổi.
-- [ ] `__main__.py` và `__init__.py` (có `__version__`).
-- [ ] Test cho `logging_config` và `settings`.
+- [x] Tạo dự án bằng `uv init --package` theo src layout `src/docker_ui`, `requires-python = ">=3.13"`, entry point `docker-ui`.
+- [x] Tạo các dependency group `dev` và `gui` bằng `uv add`, rồi commit `uv.lock`. (`gui` được thêm bằng `uv add --frozen` vì PyGObject/pycairo không có wheel Linux sẵn trên máy dev này; `uv sync --group dev` đã xác nhận không build nhóm `gui`.)
+- [x] Cấu hình ruff, pylint và mypy (strict, hạn chế `Any`) trong `pyproject.toml`.
+- [x] Viết `.pre-commit-config.yaml`: hook chung (trailing-whitespace, end-of-file-fixer, check-yaml, check-toml, check-added-large-files, check-merge-conflict, mixed-line-ending), ruff, ruff-format, mypy, pylint, unittest.
+- [x] Viết `.github/workflows/ci.yml`: chạy trên PR vào `main` và push lên `main`, gồm setup-uv, Python 3.13, `uv sync --frozen --group dev`, ruff (lint + format), pylint, mypy và `unittest`.
+- [x] `logging_config.py`: đường dẫn `$XDG_STATE_HOME` (chỉ nhận đường dẫn tuyệt đối, nếu không thì dùng `~/.local/state`), thư mục 0700 và file 0600, `RotatingFileHandler` 5 MiB với 3 bản cũ, timestamp có múi giờ, mức INFO, báo lỗi một lần khi không mở được file, hook `sys.excepthook`.
+- [x] `settings.py`: ba mục `run_in_background` (mặc định bật), `autostart` (tắt), `notifications` (bật), lưu JSON và ghi log khi đổi.
+- [x] `__main__.py` và `__init__.py` (có `__version__`).
+- [x] Test cho `logging_config` và `settings` (25 test, `ruff`/`pylint` 10.00/10/`mypy` đều sạch).
 
 ### Giai đoạn 2. Lớp runtime
 
