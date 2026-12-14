@@ -65,6 +65,14 @@ class Connection:  # pylint: disable=too-many-instance-attributes
         letters = "".join(char for char in self.display_name if char.isalnum())[:2]
         return letters.capitalize() or "?"
 
+    @property
+    def scope(self) -> str:
+        """Return "rootless", "rootful" or, for another host, "remote".
+
+        Two local profiles of one engine have the same initials and differ here.
+        """
+        return self.mode.value if urlsplit(self.endpoint).scheme == "unix" else "remote"
+
     def to_dict(self) -> dict[str, object]:
         """Return a JSON-serializable form. TLS and SSH keys stay as paths."""
         tls = None

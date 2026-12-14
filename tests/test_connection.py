@@ -33,6 +33,17 @@ _SOCKET = "unix:///run/docker.sock"
 class ModelTests(unittest.TestCase):
     """Tests for `Connection`."""
 
+    def test_scope(self) -> None:
+        """A local profile shows its mode, any other one that it is remote."""
+        for endpoint, mode, wanted in (
+            (_SOCKET, _ROOTFUL, "rootful"),
+            ("unix:///run/user/1000/podman/podman.sock", RuntimeMode.ROOTLESS, "rootless"),
+            ("tcp://h:1", _ROOTFUL, "remote"),
+            ("ssh://user@h/run/docker.sock", RuntimeMode.ROOTLESS, "remote"),
+        ):
+            with self.subTest(endpoint=endpoint):
+                self.assertEqual(Connection(_DOCKER, mode, endpoint).scope, wanted)
+
     def test_generated_name_and_initials(self) -> None:
         """A blank name is built from the runtime and endpoint."""
         local = Connection(_DOCKER, _ROOTFUL, _SOCKET)

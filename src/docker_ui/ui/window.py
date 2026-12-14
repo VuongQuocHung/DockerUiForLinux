@@ -16,7 +16,7 @@ from docker_ui.runtime.base import PermissionRequiredError, RuntimeKind
 from docker_ui.ui.connection_sidebar import ConnectionSidebar, SidebarItem
 from docker_ui.ui.context import AppContext
 from docker_ui.ui.dialogs import confirm
-from docker_ui.ui.gtk import Adw, Gio, Gtk
+from docker_ui.ui.gtk import Adw, Gio, Gtk, Pango
 from docker_ui.ui.preferences import show_preferences
 from docker_ui.ui.resource_tabs import ResourceTabs, Tab
 from docker_ui.ui.shortcuts import TAB_COUNT
@@ -122,6 +122,7 @@ class MainWindow(Adw.ApplicationWindow):  # pylint: disable=too-many-instance-at
                     item.id,
                     item.initials,
                     item.display_name,
+                    item.scope,
                     self._service.runtime(item.id) is not None,
                     item.enabled,
                 )
@@ -131,6 +132,10 @@ class MainWindow(Adw.ApplicationWindow):  # pylint: disable=too-many-instance-at
         )
         current = next((item for item in connections if item.id == self._selected), None)
         connected = current is not None and self._service.runtime(current.id) is not None
+        self._connection_bar.set_visible(current is not None)
+        if current is not None:
+            self._connection_bar.set_label(f"{current.display_name} · {current.scope}")
+            self._connection_bar.set_tooltip_text(current.endpoint)
         if current is None:
             self._body.set_visible_child_name("welcome")
         elif connected:
@@ -185,8 +190,16 @@ class MainWindow(Adw.ApplicationWindow):  # pylint: disable=too-many-instance-at
         self._body.add_named(self._offline, "offline")
         self._body.add_named(self._tabs.stack, "tabs")
 
+        # Which daemon the tabs act on.
+        self._connection_bar = Gtk.Label(
+            ellipsize=Pango.EllipsizeMode.MIDDLE, margin_start=12, margin_end=12, margin_bottom=6
+        )
+        self._connection_bar.add_css_class("caption-heading")
+        self._connection_bar.add_css_class("dim-label")
+
         content = Adw.ToolbarView(content=self._body)
         content.add_top_bar(self._header)
+        content.add_top_bar(self._connection_bar)
         content.add_bottom_bar(self._tabs.switcher_bar)
         self._content_page = Adw.NavigationPage(title="Docker UI", child=content)
         self._split.set_content(self._content_page)
