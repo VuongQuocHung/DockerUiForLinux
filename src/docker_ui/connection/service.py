@@ -6,7 +6,8 @@ import logging
 import os
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import replace
 from typing import Protocol
 from urllib.parse import urlsplit
@@ -200,6 +201,27 @@ class ConnectionService:
         """Close every session."""
         for connection in self._store.all():
             self.disconnect(connection.id)
+
+    @contextmanager
+    def operation(
+        self, connection_id: str, action: str, resource: str, name: str
+    ) -> Iterator[ContainerRuntime]:
+        """Yield the session and log how a change to a resource ended.
+
+        Args:
+            connection_id: where the resource lives.
+            action: what is done, such as ``"delete"``.
+            resource: the kind of resource.
+            name: its name or ID. Must not contain secrets.
+        """
+        connection = self.get(connection_id)
+        target = f"{action} {resource} {name!r} on {describe(connection)}"
+        try:
+            yield self.require_runtime(connection_id)
+        except Exception as error:
+            _LOGGER.warning("Failed to %s: %s", target, type(error).__name__)
+            raise
+        _LOGGER.info("Succeeded to %s", target)
 
     def info(self, connection_id: str) -> RuntimeInfo:
         """Return the connected daemon's ``info``."""

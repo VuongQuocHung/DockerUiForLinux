@@ -48,6 +48,8 @@ class MainWindow(Adw.ApplicationWindow):  # pylint: disable=too-many-instance-at
             min_sidebar_width=_SIDEBAR_WIDTH, max_sidebar_width=_SIDEBAR_WIDTH
         )
         self._split.set_sidebar(self._build_sidebar())
+        # When narrow, start on the resources; back leads to the connections.
+        self._split.set_show_content(True)
         self._toasts = Adw.ToastOverlay(child=self._split)
         self.set_content(self._toasts)
         self._add_actions()

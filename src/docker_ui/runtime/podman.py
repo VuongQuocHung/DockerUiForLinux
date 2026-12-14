@@ -8,16 +8,21 @@ through the SDK's own HTTP client, ``client.api``.
 
 from __future__ import annotations
 
+import io
 import json
 import socket
 import time
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager, suppress
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote_plus
 
 from podman import PodmanClient
+from podman.api import encode_auth_header
 from podman.errors import APIError, DockerException, PodmanError
 
-from docker_ui.runtime import payload
+from docker_ui.runtime import image_data, payload
 from docker_ui.runtime.base import (
     ContainerRuntime,
     ContainerRuntimeError,
@@ -26,9 +31,11 @@ from docker_ui.runtime.base import (
     DiskUsage,
     Event,
     EventStream,
+    ImageDetail,
     ImageSummary,
     NetworkSummary,
     NotFoundError,
+    RegistryAuth,
     RuntimeInfo,
     RuntimeKind,
     UsageGroup,
@@ -37,6 +44,8 @@ from docker_ui.runtime.base import (
     compose_project,
     error_from,
 )
+
+_CHUNK = 1024 * 1024
 
 
 @contextmanager
@@ -272,6 +281,86 @@ class PodmanRuntime(ContainerRuntime):
 
         return EventStream(read(), close)
 
+    def inspect_image(self, reference: str) -> ImageDetail:
+        """Return the details of the image named by a tag or ID."""
+        path = f"/images/{quote_plus(reference)}"
+        data = self._request("get", f"{path}/json").json()
+        history = self._request("get", f"{path}/history").json()
+        return image_data.image_detail(data, image_data.history_entries(history))
+
+    def pull_image(self, reference: str, auth: RegistryAuth | None = None) -> None:
+        """Pull `reference` (with its registry host, tag or digest).
+
+        podman-py's ``pull`` cannot take a digest reference, so the libpod
+        endpoint is called directly.
+        """
+        headers = {}
+        if auth is not None:
+            credentials = {"username": auth.username, "password": auth.password}
+            headers["X-Registry-Auth"] = encode_auth_header(credentials).decode()
+        response = self._request(
+            "post",
+            "/images/pull",
+            params={"reference": reference, "policy": "always"},
+            headers=headers,
+            stream=True,
+        )
+        self._check_lines(response)
+
+    def tag_image(self, reference: str, repository: str, tag: str) -> None:
+        """Add ``repository:tag`` to an image."""
+        self._request(
+            "post",
+            f"/images/{quote_plus(reference)}/tag",
+            params={"repo": repository, "tag": tag},
+        )
+
+    def remove_image(self, reference: str) -> None:
+        """Remove one tag, or the image itself when given its ID."""
+        self._request("delete", f"/images/{quote_plus(reference)}")
+
+    def build_image(self, dockerfile: str, tag: str) -> None:
+        """Build an image from a Dockerfile that needs no build context."""
+        with translate_errors():
+            self._client.images.build(fileobj=io.StringIO(dockerfile), tag=tag, rm=True)
+
+    def save_image(self, reference: str, path: Path) -> None:
+        """Write the image as a tar archive to `path`."""
+        response = self._request(
+            "get",
+            f"/images/{quote_plus(reference)}/get",
+            params={"format": "docker-archive"},
+            stream=True,
+        )
+        with translate_errors(), path.open("wb") as archive:
+            for chunk in response.iter_content(chunk_size=_CHUNK):
+                archive.write(chunk)
+
+    def load_image(self, path: Path) -> tuple[str, ...]:
+        """Load an image archive; return the names or IDs it contained."""
+        with translate_errors(), path.open("rb") as archive:
+            response = self._request(
+                "post",
+                "/images/load",
+                data=archive,
+                headers={"Content-Type": "application/x-tar"},
+            )
+            names = payload.sequence(response.json(), "Names")
+        return tuple(str(name) for name in names)
+
+    def _request(self, method: str, path: str, **options: Any) -> Any:
+        """Call a libpod endpoint and raise the translated error on failure."""
+        with translate_errors():
+            response = getattr(self._client.api, method)(path, **options)
+            response.raise_for_status()
+        return response
+
+    def _check_lines(self, response: Any) -> None:
+        with translate_errors():
+            for line in response.iter_lines():
+                if line:
+                    image_data.check_stream(json.loads(line))
+
     def close(self) -> None:
         """Release the connection."""
         self._client.close()
@@ -288,6 +377,7 @@ class PodmanRuntime(ContainerRuntime):
             state=payload.text(item, "State"),
             compose_project=compose_project(payload.mapping(item, "Labels")),
             created=payload.timestamp(item.get("Created")),
+            image_id=payload.text(item, "ImageID"),
         )
 
     @staticmethod

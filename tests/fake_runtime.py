@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from docker_ui.runtime.base import (
     ContainerRuntime,
@@ -12,9 +13,11 @@ from docker_ui.runtime.base import (
     DiskUsage,
     Event,
     EventStream,
+    ImageDetail,
     ImageSummary,
     NetworkSummary,
     NotFoundError,
+    RegistryAuth,
     RuntimeInfo,
     RuntimeKind,
     VolumeSummary,
@@ -38,6 +41,8 @@ class FakeRuntime(ContainerRuntime):  # pylint: disable=too-many-instance-attrib
     pending_events: list[Event] = field(default_factory=list)
     error: ContainerRuntimeError | None = None
     closed: bool = False
+    details: dict[str, ImageDetail] = field(default_factory=dict)
+    calls: list[tuple[object, ...]] = field(default_factory=list)
 
     @property
     def kind(self) -> RuntimeKind:
@@ -94,6 +99,45 @@ class FakeRuntime(ContainerRuntime):  # pylint: disable=too-many-instance-attrib
         """Replay `pending_events`."""
         self._check()
         return EventStream(iter(self.pending_events), lambda: None)
+
+    def _record(self, *call: object) -> None:
+        self._check()
+        self.calls.append(call)
+
+    def inspect_image(self, reference: str) -> ImageDetail:
+        """Return the entry of `details`."""
+        self._check()
+        try:
+            return self.details[reference]
+        except KeyError:
+            raise NotFoundError(reference) from None
+
+    def pull_image(self, reference: str, auth: RegistryAuth | None = None) -> None:
+        """Record the pull."""
+        self._record("pull", reference, auth)
+
+    def tag_image(self, reference: str, repository: str, tag: str) -> None:
+        """Record the tag."""
+        self._record("tag", reference, repository, tag)
+
+    def remove_image(self, reference: str) -> None:
+        """Record the removal."""
+        self._record("remove_image", reference)
+
+    def build_image(self, dockerfile: str, tag: str) -> None:
+        """Record the build."""
+        self._record("build", dockerfile, tag)
+
+    def save_image(self, reference: str, path: Path) -> None:
+        """Write the reference as the archive."""
+        self._record("save", reference)
+        path.write_text(reference, encoding="utf-8")
+
+    def load_image(self, path: Path) -> tuple[str, ...]:
+        """Return the reference written by `save_image`."""
+        name = path.read_text(encoding="utf-8")
+        self._record("load", name)
+        return (name,)
 
     def close(self) -> None:
         """Record that the runtime was closed."""

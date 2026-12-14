@@ -108,15 +108,17 @@ Chưa kiểm với daemon thật: Podman (mới test bằng server libpod giả)
 
 ### Giai đoạn 5. Registry và Image
 
-- [ ] `registry/`: thêm, sửa, xóa registry gắn với connection. Thông tin đăng nhập lưu qua `SecretStore`. Log ghi tên và địa chỉ.
-- [ ] Image list: tên kèm tag và dung lượng.
-- [ ] Pull nền: phân tích reference, yêu cầu chọn registry khi reference không có host và connection có nhiều registry. Gửi thông báo khi xong hoặc lỗi.
-- [ ] Sửa tại chỗ: thêm tag, gỡ tag. Gỡ tag cuối cùng được xử lý như Xóa.
-- [ ] Sửa metadata: sinh Dockerfile `FROM <id>` kèm LABEL, ENV, CMD, ENTRYPOINT, USER, WORKDIR, EXPOSE, VOLUME, STOPSIGNAL, HEALTHCHECK, rồi build nền. Bắt buộc tag mới.
-- [ ] Xóa: chặn khi còn container dùng image, kể cả container đã dừng.
-- [ ] Dialog xem: ID, digest, arch, OS, variant, thời điểm tạo, dung lượng, layer, history, tag và label.
-- [ ] Sao chép image Source → Target: trực tiếp khi runtime hỗ trợ, hoặc qua Bridge (pull và push khi Bridge có runtime, save, tải về rồi load khi không có).
-- [ ] Test: phân tích reference, sinh Dockerfile, các quy tắc chặn xóa, chọn chiến lược sao chép.
+- [x] `registry/`: thêm, sửa, xóa registry gắn với connection. Thông tin đăng nhập lưu qua `SecretStore`. Log ghi tên và địa chỉ.
+- [x] Image list: tên kèm tag và dung lượng.
+- [x] Pull nền: phân tích reference, yêu cầu chọn registry khi reference không có host và connection có nhiều registry. Gửi thông báo khi xong hoặc lỗi.
+- [x] Sửa tại chỗ: thêm tag, gỡ tag. Gỡ tag cuối cùng được xử lý như Xóa.
+- [x] Sửa metadata: sinh Dockerfile `FROM <id>` kèm LABEL, ENV, CMD, ENTRYPOINT, USER, WORKDIR, EXPOSE, VOLUME, STOPSIGNAL, HEALTHCHECK, rồi build nền. Bắt buộc tag mới.
+- [x] Xóa: chặn khi còn container dùng image, kể cả container đã dừng.
+- [x] Dialog xem: ID, digest, arch, OS, variant, thời điểm tạo, dung lượng, layer, history, tag và label.
+- [x] Sao chép image Source → Target: trực tiếp khi runtime hỗ trợ, hoặc qua Bridge (pull và push khi Bridge có runtime, save, tải về rồi load khi không có).
+- [x] Test: phân tích reference, sinh Dockerfile, các quy tắc chặn xóa, chọn chiến lược sao chép.
+
+Đã kiểm trên Docker 29 thật: pull, tag, rebuild đủ mọi trường metadata, chặn xóa khi có container, sao chép, gỡ tag, keyring. Hai điểm khác đặc tả: (1) Docker Engine API và libpod API không có cách gửi image thẳng giữa hai daemon, nên chỉ có phương thức đi qua máy đang chạy ứng dụng; (2) Bridge luôn dùng save rồi load, kể cả khi có runtime, vì không có giao thức pull từ một daemon.
 
 ### Giai đoạn 6. Container
 

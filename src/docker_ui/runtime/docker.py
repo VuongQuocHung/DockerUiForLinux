@@ -7,13 +7,16 @@ for polling. See https://docker-py.readthedocs.io/en/stable/api.html.
 
 from __future__ import annotations
 
+import io
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
+from pathlib import Path
 
 from docker.client import DockerClient
 from docker.errors import APIError, DockerException
+from docker.utils import parse_repository_tag
 
-from docker_ui.runtime import payload
+from docker_ui.runtime import image_data, payload
 from docker_ui.runtime.base import (
     ContainerRuntime,
     ContainerStats,
@@ -21,8 +24,10 @@ from docker_ui.runtime.base import (
     DiskUsage,
     Event,
     EventStream,
+    ImageDetail,
     ImageSummary,
     NetworkSummary,
+    RegistryAuth,
     RuntimeInfo,
     RuntimeKind,
     UsageGroup,
@@ -216,6 +221,63 @@ class DockerRuntime(ContainerRuntime):
 
         return EventStream(read(), stream.close)
 
+    def inspect_image(self, reference: str) -> ImageDetail:
+        """Return the details of the image named by a tag or ID."""
+        with translate_errors():
+            data = self._client.api.inspect_image(reference)
+            history = self._client.api.history(reference)
+        return image_data.image_detail(data, image_data.history_entries(history))
+
+    def pull_image(self, reference: str, auth: RegistryAuth | None = None) -> None:
+        """Pull `reference` (with its registry host, tag or digest)."""
+        repository, tag = parse_repository_tag(reference)
+        credentials = {"username": auth.username, "password": auth.password} if auth else None
+        with translate_errors():
+            for line in self._client.api.pull(
+                repository,
+                tag=tag or "latest",
+                stream=True,
+                decode=True,
+                auth_config=credentials,
+            ):
+                image_data.check_stream(line)
+
+    def tag_image(self, reference: str, repository: str, tag: str) -> None:
+        """Add ``repository:tag`` to an image."""
+        with translate_errors():
+            self._client.api.tag(reference, repository, tag)
+
+    def remove_image(self, reference: str) -> None:
+        """Remove one tag, or the image itself when given its ID."""
+        with translate_errors():
+            self._client.api.remove_image(reference)
+
+    def build_image(self, dockerfile: str, tag: str) -> None:
+        """Build an image from a Dockerfile that needs no build context."""
+        with translate_errors():
+            stream = self._client.api.build(
+                fileobj=io.BytesIO(dockerfile.encode()), tag=tag, rm=True, decode=True
+            )
+            for line in stream:
+                image_data.check_stream(line)
+
+    def save_image(self, reference: str, path: Path) -> None:
+        """Write the image as a tar archive to `path`."""
+        with translate_errors(), path.open("wb") as archive:
+            for chunk in self._client.api.get_image(reference):
+                archive.write(chunk)
+
+    def load_image(self, path: Path) -> tuple[str, ...]:
+        """Load an image archive; return the names or IDs it contained."""
+        loaded = []
+        with translate_errors(), path.open("rb") as archive:
+            for line in self._client.api.load_image(archive):
+                image_data.check_stream(line)
+                _, found, name = payload.text(line, "stream").partition("Loaded image")
+                if found:
+                    loaded.append(name.partition(":")[2].strip())
+        return tuple(loaded)
+
     def close(self) -> None:
         """Release the connection."""
         self._client.close()
@@ -232,6 +294,7 @@ class DockerRuntime(ContainerRuntime):
             state=payload.text(item, "State"),
             compose_project=compose_project(payload.mapping(item, "Labels")),
             created=payload.timestamp(item.get("Created")),
+            image_id=payload.text(item, "ImageID"),
         )
 
     @staticmethod

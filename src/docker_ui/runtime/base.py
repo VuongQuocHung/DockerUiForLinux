@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
@@ -186,6 +186,67 @@ class ContainerSummary:
     state: str
     compose_project: str | None
     created: datetime | None
+    image_id: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class RegistryAuth:
+    """Credentials for one pull. ``repr`` leaves the password out."""
+
+    username: str
+    password: str = field(repr=False)
+
+
+@dataclass(frozen=True, slots=True)
+class Healthcheck:
+    """An image's health probe. Times are in seconds, 0 meaning the default."""
+
+    test: tuple[str, ...]
+    interval: int = 0
+    timeout: int = 0
+    retries: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class HistoryEntry:
+    """One build step recorded in an image."""
+
+    created: datetime | None
+    command: str
+    size: int
+
+
+@dataclass(frozen=True, slots=True)
+class ImageConfig:
+    """The metadata of an image config, the part a rebuild can change."""
+
+    labels: tuple[tuple[str, str], ...] = ()
+    env: tuple[str, ...] = ()
+    cmd: tuple[str, ...] = ()
+    entrypoint: tuple[str, ...] = ()
+    user: str = ""
+    working_dir: str = ""
+    exposed_ports: tuple[str, ...] = ()
+    volumes: tuple[str, ...] = ()
+    stop_signal: str = ""
+    healthcheck: Healthcheck | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ImageDetail:
+    """Everything ``image inspect`` and ``history`` report."""
+
+    id: str
+    tags: tuple[str, ...]
+    digests: tuple[str, ...]
+    architecture: str
+    os: str
+    variant: str
+    created: datetime | None
+    size: int
+    layers: tuple[str, ...]
+    history: tuple[HistoryEntry, ...]
+    config: ImageConfig
 
 
 @dataclass(frozen=True, slots=True)
@@ -328,6 +389,34 @@ class ContainerRuntime(ABC):
     @abstractmethod
     def events(self) -> EventStream:
         """Open the live ``system events`` stream."""
+
+    @abstractmethod
+    def inspect_image(self, reference: str) -> ImageDetail:
+        """Return the details of the image named by a tag or ID."""
+
+    @abstractmethod
+    def pull_image(self, reference: str, auth: RegistryAuth | None = None) -> None:
+        """Pull `reference` (with its registry host, tag or digest)."""
+
+    @abstractmethod
+    def tag_image(self, reference: str, repository: str, tag: str) -> None:
+        """Add ``repository:tag`` to an image."""
+
+    @abstractmethod
+    def remove_image(self, reference: str) -> None:
+        """Remove one tag, or the image itself when given its ID."""
+
+    @abstractmethod
+    def build_image(self, dockerfile: str, tag: str) -> None:
+        """Build an image from a Dockerfile that needs no build context."""
+
+    @abstractmethod
+    def save_image(self, reference: str, path: Path) -> None:
+        """Write the image as a tar archive to `path`."""
+
+    @abstractmethod
+    def load_image(self, path: Path) -> tuple[str, ...]:
+        """Load an image archive; return the names or IDs it contained."""
 
     @abstractmethod
     def close(self) -> None:

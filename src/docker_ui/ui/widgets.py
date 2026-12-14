@@ -56,8 +56,9 @@ def combo_value(row: Adw.ComboRow) -> str:
 
 def property_row(title: str, value: str) -> Adw.ActionRow:
     """Return a read-only title and value pair."""
-    row = Adw.ActionRow(title=title, subtitle=value or "—", subtitle_selectable=True)
-    row.set_use_markup(False)
+    row = Adw.ActionRow(use_markup=False, subtitle_selectable=True)
+    row.set_title(title)
+    row.set_subtitle(value or "—")
     row.add_css_class("property")
     return row
 

@@ -182,6 +182,7 @@ def confirm_delete_connection(
     """Delete a profile after confirmation."""
 
     def delete() -> None:
+        context.registries.forget_connection(connection.id)
         context.connections.delete(connection.id)
         deleted()
 

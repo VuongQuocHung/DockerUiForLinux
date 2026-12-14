@@ -8,7 +8,12 @@ from docker_ui import __version__
 from docker_ui.connection.service import ConnectionService
 from docker_ui.connection.store import ConnectionStore
 from docker_ui.connection.systemd import SystemdUnitController
+from docker_ui.image.service import ImageService
+from docker_ui.image.view import ImagePage
 from docker_ui.notifications import Notifier
+from docker_ui.registry.secrets import KeyringSecretStore
+from docker_ui.registry.service import RegistryService
+from docker_ui.registry.view import RegistryPage
 from docker_ui.settings import SettingsStore
 from docker_ui.tasks import TaskRunner
 from docker_ui.ui.context import AppContext
@@ -45,7 +50,15 @@ class DockerUiApplication(Adw.Application):
             lambda message: self._window.toast(message) if self._window else None,
             lambda: settings.settings.notifications,
         )
-        self._context = AppContext(connections, tasks, notifier, settings)
+        registries = RegistryService(KeyringSecretStore())
+        self._context = AppContext(
+            connections,
+            tasks,
+            notifier,
+            settings,
+            registries,
+            ImageService(connections, registries),
+        )
 
     def do_activate(self) -> None:  # pylint: disable=arguments-differ
         """Show the window, creating it on the first activation."""
@@ -71,8 +84,7 @@ class DockerUiApplication(Adw.Application):
         return window
 
     def _create_pages(self, context: AppContext) -> tuple[Tab, ...]:
-        del context
-        return ()
+        return (RegistryPage(context), ImagePage(context))
 
     def _autoconnect(self, connection_id: str) -> bool:
         if self._window is not None:

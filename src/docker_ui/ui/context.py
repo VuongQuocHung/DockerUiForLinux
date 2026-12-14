@@ -6,7 +6,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from docker_ui.connection.service import ConnectionService
+from docker_ui.image.service import ImageService
 from docker_ui.notifications import Notifier
+from docker_ui.registry.service import RegistryService
 from docker_ui.runtime.base import PermissionRequiredError
 from docker_ui.settings import SettingsStore
 from docker_ui.tasks import TaskRunner
@@ -20,6 +22,8 @@ class AppContext:
     tasks: TaskRunner
     notifier: Notifier
     settings: SettingsStore
+    registries: RegistryService
+    images: ImageService
 
     def run[T](  # pylint: disable=too-many-arguments,too-many-positional-arguments
         self,

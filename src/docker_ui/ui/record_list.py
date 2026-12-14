@@ -122,10 +122,10 @@ class RecordList(Gtk.Box):
         self._store = Gio.ListStore(item_type=_Row)
 
         self._view = Gtk.ColumnView(single_click_activate=True, vexpand=True)
-        self._view.add_column(self._check_column())
+        self._view.append_column(self._check_column())
         for index, title in enumerate(columns):
-            self._view.add_column(self._data_column(index, title))
-        self._view.add_column(self._action_column())
+            self._view.append_column(self._data_column(index, title))
+        self._view.append_column(self._action_column())
         tree = Gtk.TreeListModel.new(self._store, False, True, lambda row: row.children)
         sorter = Gtk.TreeListRowSorter.new(self._view.get_sorter())
         self._sorted = Gtk.SortListModel(model=tree, sorter=sorter)

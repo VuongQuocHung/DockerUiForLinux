@@ -91,12 +91,11 @@ class ResourcePage(Gtk.Box):
         raise NotImplementedError
 
     def stop_records(self, records: Sequence[Record]) -> None:
-        """Confirm, then stop."""
-        raise NotImplementedError
+        """Confirm, then stop. Only pages with `can_stop` override this."""
+        del records
 
     def create(self) -> None:
-        """Open the creation dialog."""
-        raise NotImplementedError
+        """Open the creation dialog. Only pages with `create_label` override this."""
 
     def _fetch_for_connection(self) -> tuple[str, tuple[Record, ...]]:
         connection_id = self.connection_id
