@@ -19,12 +19,15 @@ from docker_ui.runtime.base import (
     ImageSummary,
     NetworkSummary,
     NotFoundError,
+    PruneResult,
     RegistryAuth,
     RuntimeInfo,
     RuntimeKind,
     TerminalSession,
     UnsupportedError,
+    VolumeDetail,
     VolumeSummary,
+    VolumeUsage,
 )
 
 
@@ -49,6 +52,7 @@ class FakeRuntime(ContainerRuntime):  # pylint: disable=too-many-instance-attrib
     calls: list[tuple[object, ...]] = field(default_factory=list)
     container_details: dict[str, ContainerDetail] = field(default_factory=dict)
     failing: set[str] = field(default_factory=set)
+    users: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
     @property
     def kind(self) -> RuntimeKind:
@@ -178,6 +182,53 @@ class FakeRuntime(ContainerRuntime):  # pylint: disable=too-many-instance-attrib
     def open_terminal(self, container_id: str, command: tuple[str, ...]) -> TerminalSession:
         """Not available in tests."""
         raise UnsupportedError("no terminal")
+
+    def inspect_volume(self, name: str) -> VolumeDetail:
+        """Describe a volume of `volumes`."""
+        self._check()
+        for volume in self.volumes:
+            if volume.name == name:
+                return VolumeDetail(name, volume.driver, "/m", None, "local", (), ())
+        raise NotFoundError(name)
+
+    def volume_usage(self, name: str) -> VolumeUsage:
+        """Report nothing."""
+        return VolumeUsage(None, None)
+
+    def volume_users(self, name: str) -> tuple[str, ...]:
+        """Return the entry of `users`."""
+        self._check()
+        return self.users.get(name, ())
+
+    def create_volume(
+        self,
+        name: str,
+        driver: str,
+        options: tuple[tuple[str, str], ...],
+        labels: tuple[tuple[str, str], ...],
+    ) -> str:
+        """Record and add the volume."""
+        self._record("create_volume", name, driver, options, labels)
+        self.volumes.append(VolumeSummary(name or "generated", driver))
+        return name or "generated"
+
+    def remove_volume(self, name: str) -> None:
+        """Record the removal."""
+        self._act("remove_volume", name)
+
+    def prune_volumes(self) -> PruneResult:
+        """Record the prune."""
+        self._record("prune_volumes")
+        return PruneResult(2, 100)
+
+    def export_volume(self, name: str, path: Path) -> None:
+        """Write the name as the archive."""
+        self._record("export_volume", name)
+        path.write_text(name, encoding="utf-8")
+
+    def import_volume(self, name: str, path: Path) -> None:
+        """Record what arrived."""
+        self._record("import_volume", name, path.read_text(encoding="utf-8"))
 
     def close(self) -> None:
         """Record that the runtime was closed."""

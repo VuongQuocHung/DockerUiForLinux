@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import socket
+import uuid
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
@@ -18,7 +19,7 @@ from docker.client import DockerClient
 from docker.errors import APIError, DockerException
 from docker.utils import parse_repository_tag
 
-from docker_ui.runtime import container_data, image_data, payload
+from docker_ui.runtime import container_data, image_data, payload, volume_data
 from docker_ui.runtime.base import (
     ContainerDetail,
     ContainerRuntime,
@@ -31,19 +32,25 @@ from docker_ui.runtime.base import (
     ImageDetail,
     ImageSummary,
     NetworkSummary,
+    PruneResult,
     RegistryAuth,
     RuntimeInfo,
     RuntimeKind,
     TerminalSession,
     UsageGroup,
     UsageKind,
+    VolumeDetail,
     VolumeSummary,
+    VolumeUsage,
     compose_project,
     error_from,
 )
 
 _ACTIVE_STATES = ("running", "paused", "restarting")
 _CHUNK = 65536
+_HELPER_IMAGE = "docker-ui/volume-helper"
+_EMPTY_TAR = bytes(1024)  # two zero blocks end a tar archive
+_MOUNT = "/volume"
 
 
 @contextmanager
@@ -343,6 +350,114 @@ class DockerRuntime(ContainerRuntime):
         return container_data.SocketTerminal(
             lambda: connection.recv(_CHUNK), connection, resize, release
         )
+
+    def inspect_volume(self, name: str) -> VolumeDetail:
+        """Return the details of a volume."""
+        with translate_errors():
+            data = self._client.api.inspect_volume(name)
+        return volume_data.volume_detail(data)
+
+    def volume_usage(self, name: str) -> VolumeUsage:
+        """Return the usage of a volume, read from ``system df``."""
+        with translate_errors():
+            data = self._client.df()
+        volumes = payload.sequence(data, "Volumes") or payload.sequence(
+            data, "VolumeUsage", "Items"
+        )
+        for item in volumes:
+            if payload.text(item, "Name") == name:
+                size = payload.integer(item, "UsageData", "Size")
+                references = payload.integer(item, "UsageData", "RefCount")
+                return VolumeUsage(
+                    size if size >= 0 else None, references if references >= 0 else None
+                )
+        return VolumeUsage(None, None)
+
+    def volume_users(self, name: str) -> tuple[str, ...]:
+        """Return the names of the containers mounting a volume."""
+        with translate_errors():
+            items = self._client.api.containers(all=True, filters={"volume": name})
+        return tuple(self._container(item).name for item in items)
+
+    def create_volume(
+        self,
+        name: str,
+        driver: str,
+        options: tuple[tuple[str, str], ...],
+        labels: tuple[tuple[str, str], ...],
+    ) -> str:
+        """Create a volume and return its name."""
+        with translate_errors():
+            data = self._client.api.create_volume(
+                name=name or None,
+                driver=driver,
+                driver_opts=dict(options) or None,
+                labels=dict(labels) or None,
+            )
+        return payload.text(data, "Name")
+
+    def remove_volume(self, name: str) -> None:
+        """Delete a volume."""
+        with translate_errors():
+            self._client.api.remove_volume(name)
+
+    def prune_volumes(self) -> PruneResult:
+        """Delete every volume that no container references.
+
+        Without the ``all`` filter the daemon only removes anonymous volumes.
+        """
+        with translate_errors():
+            data = self._client.api.prune_volumes(filters={"all": True})
+        return PruneResult(
+            len(payload.sequence(data, "VolumesDeleted")),
+            payload.integer(data, "SpaceReclaimed"),
+        )
+
+    def export_volume(self, name: str, path: Path) -> None:
+        """Write the volume's content as a tar archive to `path`.
+
+        The engine has no export API, so a container that mounts the volume is
+        created, never started, and read through the archive endpoint.
+        """
+        with (
+            translate_errors(),
+            self._volume_helper(name) as helper,
+            path.open("wb") as archive,
+        ):
+            chunks, _ = self._client.api.get_archive(helper, f"{_MOUNT}/.")
+            for chunk in chunks:
+                archive.write(chunk)
+
+    def import_volume(self, name: str, path: Path) -> None:
+        """Extract the tar archive at `path` over the volume's content."""
+        with translate_errors():
+            self._client.api.inspect_volume(name)  # never create it implicitly
+            with self._volume_helper(name) as helper, path.open("rb") as archive:
+                self._client.api.put_archive(helper, _MOUNT, archive)
+
+    @contextmanager
+    def _volume_helper(self, name: str) -> Iterator[str]:
+        """Yield a stopped container that mounts the volume.
+
+        It runs an empty image imported on the spot, so nothing is pulled.
+        """
+        api = self._client.api
+        image = f"{_HELPER_IMAGE}:{uuid.uuid4().hex[:12]}"
+        repository, tag = image.split(":")
+        api.import_image_from_data(_EMPTY_TAR, repository=repository, tag=tag)
+        try:
+            container = api.create_container(
+                image,
+                command=["/unused"],
+                host_config=api.create_host_config(binds=[f"{name}:{_MOUNT}"]),
+                network_disabled=True,
+            )["Id"]
+            try:
+                yield container
+            finally:
+                api.remove_container(container, force=True)
+        finally:
+            api.remove_image(image)
 
     def close(self) -> None:
         """Release the connection."""

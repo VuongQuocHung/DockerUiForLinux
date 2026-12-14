@@ -123,9 +123,11 @@ class RecordList(Gtk.Box):
 
         self._view = Gtk.ColumnView(single_click_activate=True, vexpand=True)
         self._view.append_column(self._check_column())
-        for index, title in enumerate(columns):
-            self._view.append_column(self._data_column(index, title))
+        data_columns = [self._data_column(index, title) for index, title in enumerate(columns)]
+        for column in data_columns:
+            self._view.append_column(column)
         self._view.append_column(self._action_column())
+        self._view.sort_by_column(data_columns[0], Gtk.SortType.ASCENDING)
         tree = Gtk.TreeListModel.new(self._store, False, True, lambda row: row.children)
         sorter = Gtk.TreeListRowSorter.new(self._view.get_sorter())
         self._sorted = Gtk.SortListModel(model=tree, sorter=sorter)

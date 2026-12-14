@@ -13,6 +13,7 @@ from docker_ui.registry.service import RegistryService
 from docker_ui.runtime.base import PermissionRequiredError
 from docker_ui.settings import SettingsStore
 from docker_ui.tasks import TaskRunner
+from docker_ui.volume.service import VolumeService
 
 
 @dataclass
@@ -26,6 +27,7 @@ class AppContext:
     registries: RegistryService
     images: ImageService
     containers: ContainerService
+    volumes: VolumeService
 
     def run[T](  # pylint: disable=too-many-arguments,too-many-positional-arguments
         self,

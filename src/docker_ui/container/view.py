@@ -14,10 +14,10 @@ from docker_ui.container.model import (
     format_port,
     group_by_project,
     parse_env,
-    parse_labels,
     parse_mount,
     parse_port,
 )
+from docker_ui.pairs import parse_pairs
 from docker_ui.polling import STATS_INTERVAL_SECONDS, PollJob
 from docker_ui.runtime.base import (
     ContainerDetail,
@@ -151,7 +151,7 @@ class CreateDialog(FormDialog):  # pylint: disable=too-many-instance-attributes
             entrypoint=tuple(shlex.split(self._entrypoint.get_text())),
             user=self._user.get_text().strip(),
             working_dir=self._working_dir.get_text().strip(),
-            labels=parse_labels(self._labels.get_text()),
+            labels=parse_pairs(self._labels.get_text()),
             restart_policy="" if restart == "no" else restart,
             privileged=self._privileged.get_active(),
             tty=self._tty.get_active(),

@@ -349,6 +349,35 @@ class VolumeSummary:
 
 
 @dataclass(frozen=True, slots=True)
+class VolumeDetail:
+    """``volume inspect``."""
+
+    name: str
+    driver: str
+    mountpoint: str
+    created: datetime | None
+    scope: str
+    labels: tuple[tuple[str, str], ...]
+    options: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class VolumeUsage:
+    """Size and reference count, None where the engine cannot tell."""
+
+    size: int | None
+    references: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class PruneResult:
+    """What a prune removed."""
+
+    removed: int
+    reclaimed: int
+
+
+@dataclass(frozen=True, slots=True)
 class NetworkSummary:
     """One row of the network list."""
 
@@ -532,6 +561,44 @@ class ContainerRuntime(ABC):
     @abstractmethod
     def open_terminal(self, container_id: str, command: tuple[str, ...]) -> TerminalSession:
         """Run `command` interactively in a running container."""
+
+    @abstractmethod
+    def inspect_volume(self, name: str) -> VolumeDetail:
+        """Return the details of a volume."""
+
+    @abstractmethod
+    def volume_usage(self, name: str) -> VolumeUsage:
+        """Return the usage of a volume. This call can be slow."""
+
+    @abstractmethod
+    def volume_users(self, name: str) -> tuple[str, ...]:
+        """Return the names of the containers, running or not, mounting a volume."""
+
+    @abstractmethod
+    def create_volume(
+        self,
+        name: str,
+        driver: str,
+        options: tuple[tuple[str, str], ...],
+        labels: tuple[tuple[str, str], ...],
+    ) -> str:
+        """Create a volume; an empty name lets the engine choose. Return the name."""
+
+    @abstractmethod
+    def remove_volume(self, name: str) -> None:
+        """Delete a volume that no container uses."""
+
+    @abstractmethod
+    def prune_volumes(self) -> PruneResult:
+        """Delete every volume that no container references."""
+
+    @abstractmethod
+    def export_volume(self, name: str, path: Path) -> None:
+        """Write the volume's content as a tar archive to `path`."""
+
+    @abstractmethod
+    def import_volume(self, name: str, path: Path) -> None:
+        """Extract the tar archive at `path` over the volume's content."""
 
     @abstractmethod
     def close(self) -> None:

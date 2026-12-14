@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import shlex
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -111,21 +110,6 @@ def parse_env(values: Sequence[str]) -> tuple[str, ...]:
         if not equals or not name or any(char.isspace() for char in name):
             raise ValueError("Write each variable as NAME=value")
     return tuple(values)
-
-
-def parse_labels(text: str) -> tuple[tuple[str, str], ...]:
-    """Read space-separated ``key=value`` pairs, with shell quoting.
-
-    Raises:
-        ValueError: a pair is malformed.
-    """
-    labels = []
-    for item in shlex.split(text):
-        key, equals, value = item.partition("=")
-        if not equals or not key:
-            raise ValueError("Write each label as key=value")
-        labels.append((key, value))
-    return tuple(labels)
 
 
 @dataclass(frozen=True)

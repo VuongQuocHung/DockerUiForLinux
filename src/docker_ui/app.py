@@ -22,6 +22,8 @@ from docker_ui.ui.context import AppContext
 from docker_ui.ui.gtk import Adw, GLib
 from docker_ui.ui.resource_tabs import Tab
 from docker_ui.ui.window import MainWindow
+from docker_ui.volume.service import VolumeService
+from docker_ui.volume.view import VolumePage
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -61,6 +63,7 @@ class DockerUiApplication(Adw.Application):
             registries,
             ImageService(connections, registries),
             ContainerService(connections),
+            VolumeService(connections),
         )
 
     def do_activate(self) -> None:  # pylint: disable=arguments-differ
@@ -87,7 +90,12 @@ class DockerUiApplication(Adw.Application):
         return window
 
     def _create_pages(self, context: AppContext) -> tuple[Tab, ...]:
-        return (RegistryPage(context), ImagePage(context), ContainerPage(context))
+        return (
+            RegistryPage(context),
+            ImagePage(context),
+            ContainerPage(context),
+            VolumePage(context),
+        )
 
     def _autoconnect(self, connection_id: str) -> bool:
         if self._window is not None:

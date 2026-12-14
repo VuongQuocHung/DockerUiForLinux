@@ -132,13 +132,15 @@ Chưa kiểm với daemon thật: Podman (mới test bằng server libpod giả)
 
 ### Giai đoạn 7. Volume
 
-- [ ] List: tên, driver. Tạo volume với tên (có thể trống) và driver; vùng thu gọn gồm label và tùy chọn driver.
-- [ ] Dialog xem: dữ liệu usage tải lúc mở, danh sách container đang tham chiếu.
-- [ ] Xóa có chặn khi đang dùng. Prune có dialog nói rõ đây là xóa hàng loạt.
-- [ ] Export: Podman dùng `volume export`, Docker dùng container tạm và đọc luồng tar.
-- [ ] Import: trộn vào volume đã có (dialog nói rõ hành vi), Podman dùng `volume import`, Docker dùng container tạm.
-- [ ] Sao chép qua Bridge, cho phép Source và Target là hai runtime khác nhau, tạo volume rỗng trên Target khi chưa có.
-- [ ] Test: điều kiện "đang dùng", chọn chiến lược export và import, luồng sao chép (dùng `FakeRuntime`).
+- [x] List: tên, driver. Tạo volume với tên (có thể trống) và driver; vùng thu gọn gồm label và tùy chọn driver.
+- [x] Dialog xem: dữ liệu usage tải lúc mở, danh sách container đang tham chiếu.
+- [x] Xóa có chặn khi đang dùng. Prune có dialog nói rõ đây là xóa hàng loạt.
+- [x] Export: Podman dùng `volume export`, Docker dùng container tạm và đọc luồng tar.
+- [x] Import: trộn vào volume đã có (dialog nói rõ hành vi), Podman dùng `volume import`, Docker dùng container tạm.
+- [x] Sao chép qua Bridge, cho phép Source và Target là hai runtime khác nhau, tạo volume rỗng trên Target khi chưa có.
+- [x] Test: điều kiện "đang dùng", chọn chiến lược export và import, luồng sao chép (dùng `FakeRuntime`).
+
+Đã kiểm trên Docker thật: tạo, import, export (tar giữ quyền và chủ sở hữu), sao chép, chặn xóa khi có container tham chiếu. Container tạm dùng một image rỗng tạo tại chỗ, nên không cần pull gì. Chưa chạy prune trên daemon thật (sẽ xóa dữ liệu của máy dev), chưa kiểm với Podman thật.
 
 ### Giai đoạn 8. Network
 

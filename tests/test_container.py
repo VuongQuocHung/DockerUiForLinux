@@ -13,11 +13,11 @@ from docker_ui.container.model import (
     format_port,
     group_by_project,
     parse_env,
-    parse_labels,
     parse_mount,
     parse_port,
 )
 from docker_ui.container.service import ContainerService
+from docker_ui.pairs import parse_pairs
 from docker_ui.runtime.base import (
     ContainerRuntimeError,
     ContainerSpec,
@@ -101,9 +101,9 @@ class ModelTests(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             parse_env(["bad name=hunter2"])
         self.assertNotIn("hunter2", str(caught.exception))
-        self.assertEqual(parse_labels('a=1 b="two words"'), (("a", "1"), ("b", "two words")))
+        self.assertEqual(parse_pairs('a=1 b="two words"'), (("a", "1"), ("b", "two words")))
         with self.assertRaises(ValueError):
-            parse_labels("novalue")
+            parse_pairs("novalue")
 
     def test_rates(self) -> None:
         """Rates need two samples and never go negative."""

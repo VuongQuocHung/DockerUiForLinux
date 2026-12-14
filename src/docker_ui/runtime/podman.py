@@ -22,7 +22,7 @@ from podman import PodmanClient
 from podman.api import encode_auth_header
 from podman.errors import APIError, DockerException, PodmanError
 
-from docker_ui.runtime import container_data, image_data, payload
+from docker_ui.runtime import container_data, image_data, payload, volume_data
 from docker_ui.runtime.base import (
     ContainerDetail,
     ContainerRuntime,
@@ -37,13 +37,16 @@ from docker_ui.runtime.base import (
     ImageSummary,
     NetworkSummary,
     NotFoundError,
+    PruneResult,
     RegistryAuth,
     RuntimeInfo,
     RuntimeKind,
     TerminalSession,
     UsageGroup,
     UsageKind,
+    VolumeDetail,
     VolumeSummary,
+    VolumeUsage,
     compose_project,
     error_from,
 )
@@ -426,6 +429,79 @@ class PodmanRuntime(ContainerRuntime):
         return container_data.SocketTerminal(
             lambda: buffered.read1(_CHUNK), connection, resize, response.close
         )
+
+    def inspect_volume(self, name: str) -> VolumeDetail:
+        """Return the details of a volume."""
+        data = self._request("get", f"/volumes/{quote_plus(name)}/json").json()
+        return volume_data.volume_detail(data)
+
+    def volume_usage(self, name: str) -> VolumeUsage:
+        """Return the usage of a volume, read from ``system df``."""
+        with translate_errors():
+            data = self._client.df()
+        for item in payload.sequence(data, "Volumes"):
+            if payload.text(item, "VolumeName") == name:
+                return VolumeUsage(
+                    payload.optional_integer(item, "Size"),
+                    payload.optional_integer(item, "Links"),
+                )
+        return VolumeUsage(None, None)
+
+    def volume_users(self, name: str) -> tuple[str, ...]:
+        """Return the names of the containers mounting a volume."""
+        return self._containers_where("volume", name)
+
+    def create_volume(
+        self,
+        name: str,
+        driver: str,
+        options: tuple[tuple[str, str], ...],
+        labels: tuple[tuple[str, str], ...],
+    ) -> str:
+        """Create a volume and return its name."""
+        body = {"Name": name, "Driver": driver, "Options": dict(options), "Labels": dict(labels)}
+        response = self._request(
+            "post",
+            "/volumes/create",
+            data=json.dumps({key: value for key, value in body.items() if value}),
+            headers={"Content-Type": "application/json"},
+        )
+        return payload.text(response.json(), "Name")
+
+    def remove_volume(self, name: str) -> None:
+        """Delete a volume."""
+        self._request("delete", f"/volumes/{quote_plus(name)}")
+
+    def prune_volumes(self) -> PruneResult:
+        """Delete every volume that no container references."""
+        results = self._request("post", "/volumes/prune").json() or []
+        removed = [item for item in results if not payload.text(item, "Err")]
+        return PruneResult(len(removed), sum(payload.integer(item, "Size") for item in removed))
+
+    def export_volume(self, name: str, path: Path) -> None:
+        """Write the volume's content as a tar archive to `path`."""
+        response = self._request("get", f"/volumes/{quote_plus(name)}/export", stream=True)
+        with translate_errors(), path.open("wb") as archive:
+            for chunk in response.iter_content(chunk_size=_CHUNK):
+                archive.write(chunk)
+
+    def import_volume(self, name: str, path: Path) -> None:
+        """Extract the tar archive at `path` over the volume's content."""
+        with translate_errors(), path.open("rb") as archive:
+            self._request(
+                "post",
+                f"/volumes/{quote_plus(name)}/import",
+                data=archive,
+                headers={"Content-Type": "application/x-tar"},
+            )
+
+    def _containers_where(self, name: str, value: str) -> tuple[str, ...]:
+        response = self._request(
+            "get",
+            "/containers/json",
+            params={"all": True, "filters": json.dumps({name: [value]})},
+        )
+        return tuple(self._container(item).name for item in response.json() or [])
 
     def _request(self, method: str, path: str, **options: Any) -> Any:
         """Call a libpod endpoint and raise the translated error on failure."""
