@@ -8,18 +8,16 @@ settings described under "Settings module" in ``REQUIREMENTS.md``.
 
 from __future__ import annotations
 
-import json
 import logging
-import os
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
-from typing import Any
+
+from docker_ui.storage import get_config_dir, read_json_object, write_json_object
 
 _LOGGER = logging.getLogger(__name__)
 
 SETTINGS_FILE_NAME = "settings.json"
-_DIR_MODE = 0o700
-_FILE_MODE = 0o600
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,32 +41,19 @@ class Settings:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> Settings:
+    def from_dict(cls, data: Mapping[str, object]) -> Settings:
         """Build a `Settings`, ignoring unknown or invalid keys.
 
         A key that is missing, or whose value is not a ``bool``, falls back
         to that field's default instead of raising.
         """
         valid_names = {field.name for field in fields(cls)}
-        kwargs: dict[str, bool] = {
-            name: data[name] for name in valid_names if isinstance(data.get(name), bool)
-        }
+        kwargs: dict[str, bool] = {}
+        for name in valid_names:
+            value = data.get(name)
+            if isinstance(value, bool):
+                kwargs[name] = value
         return cls(**kwargs)
-
-
-def get_config_dir() -> Path:
-    """Return the directory that holds the application's config files.
-
-    Uses ``$XDG_CONFIG_HOME/docker-ui`` when ``XDG_CONFIG_HOME`` is set to
-    an absolute path, and ``~/.config/docker-ui`` otherwise (unset, empty,
-    or a relative value all fall back), per
-    https://specifications.freedesktop.org/basedir/latest/.
-    """
-    xdg_config_home = os.environ.get("XDG_CONFIG_HOME", "")
-    base = Path(xdg_config_home) if xdg_config_home else None
-    if base is None or not base.is_absolute():
-        base = Path.home() / ".config"
-    return base / "docker-ui"
 
 
 def get_settings_path() -> Path:
@@ -110,28 +95,7 @@ class SettingsStore:
         return self._settings
 
     def _read(self) -> Settings:
-        try:
-            raw = self._path.read_text(encoding="utf-8")
-        except FileNotFoundError:
-            return Settings()
-        except OSError:
-            _LOGGER.error("Could not read settings file at %s", self._path, exc_info=True)
-            return Settings()
-        try:
-            data = json.loads(raw)
-        except json.JSONDecodeError:
-            _LOGGER.error("Settings file at %s is not valid JSON", self._path)
-            return Settings()
-        if not isinstance(data, dict):
-            _LOGGER.error("Settings file at %s does not contain a JSON object", self._path)
-            return Settings()
-        return Settings.from_dict(data)
+        return Settings.from_dict(read_json_object(self._path))
 
     def _write(self) -> None:
-        directory = self._path.parent
-        directory.mkdir(parents=True, exist_ok=True)
-        os.chmod(directory, _DIR_MODE)
-        tmp_path = self._path.with_name(self._path.name + ".tmp")
-        tmp_path.write_text(json.dumps(self._settings.to_dict(), indent=2) + "\n", encoding="utf-8")
-        os.chmod(tmp_path, _FILE_MODE)
-        tmp_path.replace(self._path)
+        write_json_object(self._path, dict(self._settings.to_dict()))

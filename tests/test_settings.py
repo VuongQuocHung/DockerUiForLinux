@@ -10,7 +10,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from docker_ui.settings import Settings, SettingsStore, get_config_dir, get_settings_path
+from docker_ui.settings import Settings, SettingsStore, get_settings_path
+from docker_ui.storage import get_config_dir
 
 
 class SettingsTests(unittest.TestCase):

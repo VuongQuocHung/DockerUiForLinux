@@ -71,7 +71,11 @@ ignore-paths = ["^.venv/.*$"]
 disable = [
     "too-few-public-methods", # common and fine for small DTOs/dataclasses
     "duplicate-code",         # noisy across the per-resource model/service/view triads
+    "unbalanced-tuple-unpacking", # false positive on tuple(list) return values; mypy covers it
 ]
+
+[tool.pylint.typecheck]
+ignored-modules = ["gi"]  # PyGObject is not installed where CI runs
 
 [tool.pylint.format]
 max-line-length = 100
