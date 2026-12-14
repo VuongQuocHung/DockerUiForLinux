@@ -17,6 +17,10 @@ def main(run_application: Callable[[list[str]], int] | None = None) -> int:
     Returns:
         The process exit code.
     """
+    if sys.argv[1:] == ["--self-test"]:
+        from docker_ui.selftest import run_self_test  # pylint: disable=import-outside-toplevel
+
+        return run_self_test()
     install_excepthook(configure_logging())
     if run_application is None:
         # Imported late: GTK is not needed to import or test the rest.

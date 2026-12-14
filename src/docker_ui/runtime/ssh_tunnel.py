@@ -18,6 +18,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from docker_ui.bundle import system_environment
 from docker_ui.runtime.base import RuntimeUnavailableError
 
 _CONNECT_TIMEOUT_SECONDS = 30.0
@@ -120,7 +121,11 @@ def open_ssh_tunnel(
         error_log = directory / "ssh.log"
         with error_log.open("wb") as errors:
             process = subprocess.Popen(  # pylint: disable=consider-using-with
-                command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=errors
+                command,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=errors,
+                env=system_environment(environ),
             )
     except OSError as error:
         shutil.rmtree(directory, ignore_errors=True)

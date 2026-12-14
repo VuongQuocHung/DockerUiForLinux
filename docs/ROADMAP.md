@@ -174,10 +174,12 @@ Chưa kiểm với daemon thật: Podman (mới test bằng server libpod giả)
 
 ### Giai đoạn 11. Đóng gói và release
 
-- [ ] File spec PyInstaller onefile: gom typelib GI (Gtk 4, Adw 1, Vte 3.91, Secret 1), icon, hook cần thiết.
-- [ ] `.github/workflows/release.yml`: kiểm tag bằng regex `^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`, kiểm tag nằm trên `main` bằng `git merge-base --is-ancestor`, build trên `ubuntu-24.04` (`docker-ui-linux-amd64`) và `ubuntu-24.04-arm` (`docker-ui-linux-arm64`), tạo Release đúng tên tag với ghi chú sinh từ commit.
-- [ ] Script kiểm tag kèm unit test.
+- [x] File spec PyInstaller onefile: gom typelib GI (Gtk 4, Adw 1, Vte 3.91, Secret 1), icon, hook cần thiết.
+- [x] `.github/workflows/release.yml`: kiểm tag bằng regex `^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`, kiểm tag nằm trên `main` bằng `git merge-base --is-ancestor`, build trên `ubuntu-24.04` (`docker-ui-linux-amd64`) và `ubuntu-24.04-arm` (`docker-ui-linux-arm64`), tạo Release đúng tên tag với ghi chú sinh từ commit.
+- [x] Script kiểm tag kèm unit test.
 - [ ] Chạy thử file thực thi trên một máy GNOME sạch.
+
+Đã kiểm (amd64): build trong container Ubuntu 24.04 ra một file 50 MB; file đó chạy trên Ubuntu 26.04 (Wayland thật, renderer phần cứng): kết nối Docker, đăng ký icon top bar, thoát sạch, dùng GTK và libadwaita đóng gói kèm. GTK 4.14 đóng gói in cảnh báo "Theme parser error" khi đọc theme Yaru mới hơn của máy đích. Chưa kiểm: `release.yml` (chỉ chạy khi push tag), bản arm64, máy GNOME sạch, và thao tác tay trên giao diện của bản đóng gói (gồm terminal).
 
 ### Giai đoạn 12. Hoàn thiện và v0.1.0
 
