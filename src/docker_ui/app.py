@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 
 from docker_ui import __version__
+from docker_ui.autostart import set_autostart
 from docker_ui.connection.service import ConnectionService
 from docker_ui.connection.store import ConnectionStore
 from docker_ui.connection.systemd import SystemdUnitController
@@ -19,12 +20,14 @@ from docker_ui.registry.secrets import KeyringSecretStore
 from docker_ui.registry.service import RegistryService
 from docker_ui.registry.view import RegistryPage
 from docker_ui.settings import SettingsStore
+from docker_ui.shell import ICON_DIRECTORY, AppShell
 from docker_ui.system.service import SystemService
 from docker_ui.system.view import SystemPage
 from docker_ui.tasks import TaskRunner
 from docker_ui.ui.context import AppContext
-from docker_ui.ui.gtk import Adw, GLib
+from docker_ui.ui.gtk import Adw, Gdk, Gio, GLib, Gtk
 from docker_ui.ui.resource_tabs import Tab
+from docker_ui.ui.shortcuts import set_shortcuts
 from docker_ui.ui.window import MainWindow
 from docker_ui.volume.service import VolumeService
 from docker_ui.volume.view import VolumePage
@@ -45,12 +48,21 @@ class DockerUiApplication(Adw.Application):
         super().__init__(application_id=APPLICATION_ID)
         self._context: AppContext | None = None
         self._window: MainWindow | None = None
+        self._shell = AppShell(self._show_window, self._quit_from_shell)
 
     def do_startup(self) -> None:  # pylint: disable=arguments-differ
         """Create the services."""
         Adw.Application.do_startup(self)
         GLib.set_application_name("Docker UI")
+        theme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
+        theme.add_search_path(str(ICON_DIRECTORY))
+        quit_action = Gio.SimpleAction.new("quit", None)
+        quit_action.connect("activate", lambda *_: self.quit())
+        self.add_action(quit_action)
+        set_shortcuts(self)
         settings = SettingsStore()
+        if settings.settings.autostart:
+            _refresh_autostart()
         tasks = TaskRunner(GLib.idle_add)
         connections = ConnectionService(ConnectionStore(), SystemdUnitController())
         notifier = Notifier(
@@ -73,6 +85,7 @@ class DockerUiApplication(Adw.Application):
             networks,
             SystemService(connections, networks, volumes),
         )
+        self._shell.start(self.get_dbus_connection())
 
     def do_activate(self) -> None:  # pylint: disable=arguments-differ
         """Show the window, creating it on the first activation."""
@@ -81,7 +94,8 @@ class DockerUiApplication(Adw.Application):
         self._window.present()
 
     def do_shutdown(self) -> None:  # pylint: disable=arguments-differ
-        """Stop background work and close the sessions."""
+        """Remove the icon, stop background work and close the sessions."""
+        self._shell.stop()
         if self._context is not None:
             self._context.tasks.shutdown()
             self._context.connections.close()
@@ -91,7 +105,9 @@ class DockerUiApplication(Adw.Application):
         context = self._context
         assert context is not None, "do_startup runs before do_activate"
         context.connections.discover()
-        window = MainWindow(self, context, self._create_pages(context))
+        pages = self._create_pages(context)
+        window = MainWindow(self, context, pages, self._shell.set_connection)
+        window.connect("close-request", self._close_requested)
         for connection_id in context.connections.autoconnect_at_startup():
             GLib.idle_add(self._autoconnect, connection_id)
         GLib.timeout_add_seconds(_AUTOCONNECT_SECONDS, self._autoconnect_ready)
@@ -107,6 +123,24 @@ class DockerUiApplication(Adw.Application):
             SystemPage(context),
         )
 
+    def _close_requested(self, window: MainWindow) -> bool:
+        context = self._context
+        assert context is not None, "the window exists only after startup"
+        # Without a tray there would be no way back to a hidden window.
+        if context.settings.settings.run_in_background and self._shell.available:
+            window.set_visible(False)
+            return True
+        return False
+
+    def _show_window(self, token: str) -> None:
+        if token and self._window is not None:
+            self._window.set_startup_id(token)
+        self.activate()
+
+    def _quit_from_shell(self) -> None:
+        _LOGGER.info("Quit from the top bar")
+        self.quit()
+
     def _autoconnect(self, connection_id: str) -> bool:
         if self._window is not None:
             self._window.connect_to(connection_id)
@@ -117,6 +151,14 @@ class DockerUiApplication(Adw.Application):
             for connection_id in self._context.connections.ready_to_autoconnect():
                 self._autoconnect(connection_id)
         return True
+
+
+def _refresh_autostart() -> None:
+    """Rewrite the entry in case the executable moved."""
+    try:
+        set_autostart(True)
+    except OSError:
+        _LOGGER.warning("Could not write the autostart entry", exc_info=True)
 
 
 def run(arguments: list[str]) -> int:

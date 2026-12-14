@@ -164,11 +164,13 @@ Chưa kiểm với daemon thật: Podman (mới test bằng server libpod giả)
 
 ### Giai đoạn 10. App shell và Settings
 
-- [ ] `shell.py`: StatusNotifierItem với id `docker-ui`, category ApplicationStatus, status Active. Menu dbusmenu gồm ba mục: dòng trạng thái, Mở cửa sổ chính, Thoát. Activate mở cửa sổ.
-- [ ] Vòng đời: đóng cửa sổ thì ẩn hoặc thoát theo setting. Thoát gỡ item, dừng poll và tác vụ nền.
-- [ ] Settings: `AdwPreferencesDialog` một trang, ba mục, áp dụng ngay, mở từ menu header bar.
-- [ ] Autostart: ghi hoặc xóa `~/.config/autostart/docker-ui.desktop` trỏ tới `sys.executable`.
-- [ ] Test: sinh nội dung file autostart, dựng cây menu dbusmenu (dạng dữ liệu thuần).
+- [x] `shell.py`: StatusNotifierItem với id `docker-ui`, category ApplicationStatus, status Active. Menu dbusmenu gồm ba mục: dòng trạng thái, Mở cửa sổ chính, Thoát. Activate mở cửa sổ.
+- [x] Vòng đời: đóng cửa sổ thì ẩn hoặc thoát theo setting. Thoát gỡ item, dừng poll và tác vụ nền.
+- [x] Settings: `AdwPreferencesDialog` một trang, ba mục, áp dụng ngay, mở từ menu header bar.
+- [x] Autostart: ghi hoặc xóa `~/.config/autostart/docker-ui.desktop` trỏ tới `sys.executable`.
+- [x] Test: sinh nội dung file autostart, dựng cây menu dbusmenu (dạng dữ liệu thuần).
+
+Đã kiểm trên GNOME thật (Ubuntu 26.04, Wayland): icon đăng ký với `org.kde.StatusNotifierWatcher`, extension AppIndicator không báo lỗi trong journal; `GetLayout`, `Event`, `Activate` và `Quit` chạy đúng qua D-Bus; đóng cửa sổ thì ẩn khi có tray và setting bật, thoát khi tắt setting hoặc không có tray; file autostart qua được `desktop-file-validate` (ghi vào thư mục cấu hình tạm). Chưa kiểm bằng mắt: hình icon trên top bar, bấm chuột thật vào menu, và đăng nhập lại để autostart chạy.
 
 ### Giai đoạn 11. Đóng gói và release
 

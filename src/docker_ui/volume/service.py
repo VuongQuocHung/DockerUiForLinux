@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import tempfile
+import weakref
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -95,11 +96,14 @@ class VolumeService:
         with self._connections.operation(connection_id, "export", "volume", name) as runtime:
             descriptor, temporary = tempfile.mkstemp(dir=path.parent, suffix=".partial")
             os.close(descriptor)
+            partial = Path(temporary)
+            # Removed even if the application quits in the middle.
+            cleanup = weakref.finalize(self, partial.unlink, missing_ok=True)
             try:
-                runtime.export_volume(name, Path(temporary))
-                os.replace(temporary, path)
+                runtime.export_volume(name, partial)
+                os.replace(partial, path)
             finally:
-                Path(temporary).unlink(missing_ok=True)
+                cleanup()
 
     def import_(self, connection_id: str, name: str, path: Path) -> None:
         """Merge a tar file into an existing volume.

@@ -16,6 +16,7 @@ from docker_ui.ui.connection_sidebar import ConnectionSidebar, SidebarItem
 from docker_ui.ui.context import AppContext
 from docker_ui.ui.dialogs import confirm
 from docker_ui.ui.gtk import Adw, Gio, Gtk
+from docker_ui.ui.preferences import show_preferences
 from docker_ui.ui.resource_tabs import ResourceTabs, Tab
 from docker_ui.ui.widgets import button
 
@@ -31,7 +32,7 @@ class MainWindow(Adw.ApplicationWindow):  # pylint: disable=too-many-instance-at
         application: Adw.Application,
         context: AppContext,
         pages: tuple[Tab, ...],
-        show_preferences: Callable[[Gtk.Widget], None] | None = None,
+        on_focus_changed: Callable[[str], None],
     ) -> None:
         """Build the window around the given resource pages."""
         super().__init__(application=application, title="Docker UI", icon_name="docker-ui")
@@ -41,7 +42,7 @@ class MainWindow(Adw.ApplicationWindow):  # pylint: disable=too-many-instance-at
         self._service = context.connections
         self._selected = ""
         self._connecting: set[str] = set()
-        self._show_preferences = show_preferences
+        self._on_focus_changed = on_focus_changed
         self._tabs = ResourceTabs(pages)
         self._sidebar = ConnectionSidebar(self.select, self.add_connection)
         self._split = Adw.NavigationSplitView(
@@ -136,6 +137,7 @@ class MainWindow(Adw.ApplicationWindow):  # pylint: disable=too-many-instance-at
         self._tabs.switcher.set_visible(connected)
         self._content_page.set_title(current.display_name if current else "Docker UI")
         self._update_menu(current, connected)
+        self._on_focus_changed(current.display_name if current and connected else "")
 
     def _build_sidebar(self) -> Adw.NavigationPage:
         header = Adw.HeaderBar(show_title=False)
@@ -237,8 +239,7 @@ class MainWindow(Adw.ApplicationWindow):  # pylint: disable=too-many-instance-at
             section.append("Delete Connection", "win.delete")
             menu.append_section(None, section)
         application = Gio.Menu()
-        if self._show_preferences is not None:
-            application.append("Preferences", "win.preferences")
+        application.append("Preferences", "win.preferences")
         application.append("About Docker UI", "win.about")
         menu.append_section(None, application)
         self._menu_button.set_menu_model(menu)
@@ -303,8 +304,7 @@ class MainWindow(Adw.ApplicationWindow):  # pylint: disable=too-many-instance-at
         )
 
     def _preferences(self) -> None:
-        if self._show_preferences is not None:
-            self._show_preferences(self)
+        show_preferences(self._context, self)
 
     def _about(self) -> None:
         Adw.AboutDialog(

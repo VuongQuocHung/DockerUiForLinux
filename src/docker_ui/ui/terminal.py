@@ -13,7 +13,8 @@ from typing import Any
 
 from docker_ui.runtime.base import TerminalSession
 from docker_ui.ui.context import AppContext
-from docker_ui.ui.gtk import Adw, GLib, Gtk
+from docker_ui.ui.gtk import Adw, Gio, GLib, Gtk
+from docker_ui.ui.shortcuts import set_shortcuts
 
 _SIZE_CHECK_MS = 300
 
@@ -59,6 +60,11 @@ class TerminalView(Gtk.Box):
         self._terminal = self._vte.Terminal(vexpand=True, hexpand=True)
         self._terminal.update_property([Gtk.AccessibleProperty.LABEL], ["Container terminal"])
         self._terminal.connect("commit", self._typed)
+        # Ctrl+W and Ctrl+Q belong to the shell while the terminal has focus.
+        focus = Gtk.EventControllerFocus()
+        focus.connect("enter", lambda _: self._shortcuts(False))
+        focus.connect("leave", lambda _: self._shortcuts(True))
+        self._terminal.add_controller(focus)
         self.append(Gtk.ScrolledWindow(child=self._terminal))
 
     def start(self) -> None:
@@ -71,9 +77,16 @@ class TerminalView(Gtk.Box):
     def stop(self) -> None:
         """End the session, if any."""
         self._stopped = True
+        if self._terminal is not None:
+            self._shortcuts(True)
         if self._session is not None:
             self._session.close()
         self._writer.shutdown(wait=False, cancel_futures=True)
+
+    def _shortcuts(self, enabled: bool) -> None:
+        application = Gio.Application.get_default()
+        if isinstance(application, Gtk.Application):
+            set_shortcuts(application, enabled)
 
     def _connected(self, session: TerminalSession) -> None:
         if self._stopped:

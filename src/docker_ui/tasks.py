@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import logging
+import queue
+import threading
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 
 _LOGGER = logging.getLogger(__name__)
@@ -17,14 +18,18 @@ class TaskRunner:
     """A thread pool whose callbacks always run on the main thread.
 
     Only the main thread may touch GTK widgets, see
-    https://docs.gtk.org/gtk4/section-threading.html.
+    https://docs.gtk.org/gtk4/section-threading.html. The workers are daemon
+    threads, so that quitting does not wait for a long pull or copy.
     """
 
     def __init__(self, deliver: Deliver, max_workers: int = 8) -> None:
         """Create the pool; `deliver` schedules callbacks on the main loop."""
         self._deliver = deliver
-        self._executor = ThreadPoolExecutor(max_workers, thread_name_prefix="docker-ui")
         self._closed = False
+        self._queue: queue.SimpleQueue[Callable[[], None] | None] = queue.SimpleQueue()
+        self._workers = max_workers
+        for number in range(max_workers):
+            threading.Thread(target=self._work, name=f"docker-ui-{number}", daemon=True).start()
 
     def run[T](
         self,
@@ -58,12 +63,18 @@ class TaskRunner:
                     _LOGGER.info("Background task finished: %s", label)
                 self._post(partial(on_success, result))
 
-        self._executor.submit(task)
+        self._queue.put(task)
 
     def shutdown(self) -> None:
         """Drop queued work and stop delivering results. Does not block."""
         self._closed = True
-        self._executor.shutdown(wait=False, cancel_futures=True)
+        for _ in range(self._workers):
+            self._queue.put(None)
+
+    def _work(self) -> None:
+        while (task := self._queue.get()) is not None:
+            if not self._closed:
+                task()
 
     def _post(self, callback: Callable[[], None]) -> None:
         def guarded() -> None:
