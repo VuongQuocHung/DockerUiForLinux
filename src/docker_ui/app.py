@@ -12,6 +12,8 @@ from docker_ui.container.service import ContainerService
 from docker_ui.container.view import ContainerPage
 from docker_ui.image.service import ImageService
 from docker_ui.image.view import ImagePage
+from docker_ui.network.service import NetworkService
+from docker_ui.network.view import NetworkPage
 from docker_ui.notifications import Notifier
 from docker_ui.registry.secrets import KeyringSecretStore
 from docker_ui.registry.service import RegistryService
@@ -64,6 +66,7 @@ class DockerUiApplication(Adw.Application):
             ImageService(connections, registries),
             ContainerService(connections),
             VolumeService(connections),
+            NetworkService(connections),
         )
 
     def do_activate(self) -> None:  # pylint: disable=arguments-differ
@@ -95,6 +98,7 @@ class DockerUiApplication(Adw.Application):
             ImagePage(context),
             ContainerPage(context),
             VolumePage(context),
+            NetworkPage(context),
         )
 
     def _autoconnect(self, connection_id: str) -> bool:

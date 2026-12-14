@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from docker_ui.connection.service import ConnectionService
 from docker_ui.container.service import ContainerService
 from docker_ui.image.service import ImageService
+from docker_ui.network.service import NetworkService
 from docker_ui.notifications import Notifier
 from docker_ui.registry.service import RegistryService
 from docker_ui.runtime.base import PermissionRequiredError
@@ -28,6 +29,7 @@ class AppContext:
     images: ImageService
     containers: ContainerService
     volumes: VolumeService
+    networks: NetworkService
 
     def run[T](  # pylint: disable=too-many-arguments,too-many-positional-arguments
         self,

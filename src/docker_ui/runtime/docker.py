@@ -17,6 +17,7 @@ from typing import Any
 
 from docker.client import DockerClient
 from docker.errors import APIError, DockerException
+from docker.types import IPAMConfig, IPAMPool
 from docker.utils import parse_repository_tag
 
 from docker_ui.runtime import container_data, image_data, payload, volume_data
@@ -31,12 +32,16 @@ from docker_ui.runtime.base import (
     EventStream,
     ImageDetail,
     ImageSummary,
+    NetworkDetail,
+    NetworkSpec,
     NetworkSummary,
     PruneResult,
     RegistryAuth,
     RuntimeInfo,
     RuntimeKind,
+    Subnet,
     TerminalSession,
+    UnsupportedError,
     UsageGroup,
     UsageKind,
     VolumeDetail,
@@ -458,6 +463,111 @@ class DockerRuntime(ContainerRuntime):
                 api.remove_container(container, force=True)
         finally:
             api.remove_image(image)
+
+    def network_drivers(self) -> tuple[str, ...]:
+        """Return the daemon's network plugins; ``overlay`` only in a swarm."""
+        with translate_errors():
+            data = self._client.info()
+        swarm = payload.text(data, "Swarm", "LocalNodeState") == "active"
+        hidden = {"host", "null"} if swarm else {"host", "null", "overlay"}
+        return tuple(
+            str(name) for name in payload.sequence(data, "Plugins", "Network") if name not in hidden
+        )
+
+    def supports_dns_update(self) -> bool:
+        """Docker has no API to change a network."""
+        return False
+
+    def inspect_network(self, name: str) -> NetworkDetail:
+        """Return the details of a network."""
+        with translate_errors():
+            data = self._client.api.inspect_network(name)
+        return NetworkDetail(
+            id=payload.text(data, "Id"),
+            name=payload.text(data, "Name"),
+            driver=payload.text(data, "Driver"),
+            scope=payload.text(data, "Scope"),
+            created=payload.timestamp(data.get("Created")),
+            subnets=tuple(
+                Subnet(
+                    payload.text(item, "Subnet"),
+                    payload.text(item, "Gateway"),
+                    payload.text(item, "IPRange"),
+                )
+                for item in payload.sequence(data, "IPAM", "Config")
+            ),
+            internal=payload.boolean(data, "Internal"),
+            ipv6=payload.boolean(data, "EnableIPv6"),
+            options=volume_data.pairs(data, "Options"),
+            labels=volume_data.pairs(data, "Labels"),
+        )
+
+    def network_containers(self, name: str) -> tuple[ContainerSummary, ...]:
+        """Return the containers, running or not, attached to a network."""
+        with translate_errors():
+            items = self._client.api.containers(all=True, filters={"network": name})
+        return tuple(self._container(item) for item in items)
+
+    def create_network(self, spec: NetworkSpec) -> None:
+        """Create a network."""
+        options = dict(spec.options)
+        if spec.mtu:
+            options["com.docker.network.driver.mtu"] = str(spec.mtu)
+        if spec.parent:
+            options["parent"] = spec.parent
+        if spec.mode:
+            options[f"{spec.driver}_mode"] = spec.mode
+        ipam = None
+        if spec.subnet or spec.ipam_driver:
+            pools = []
+            if spec.subnet:
+                pools.append(
+                    IPAMPool(
+                        subnet=spec.subnet,
+                        gateway=spec.gateway or None,
+                        iprange=spec.ip_range or None,
+                    )
+                )
+            ipam = IPAMConfig(driver=spec.ipam_driver or "default", pool_configs=pools)
+        with translate_errors():
+            self._client.api.create_network(
+                spec.name,
+                driver=spec.driver,
+                options=options or None,
+                ipam=ipam,
+                internal=spec.internal,
+                labels=dict(spec.labels) or None,
+                enable_ipv6=spec.ipv6 or None,
+                attachable=spec.attachable or None,
+            )
+
+    def remove_network(self, name: str) -> None:
+        """Delete a network."""
+        with translate_errors():
+            self._client.api.remove_network(name)
+
+    def connect_network(
+        self, network: str, container_id: str, address: str = "", aliases: tuple[str, ...] = ()
+    ) -> None:
+        """Attach a container."""
+        ipv6 = ":" in address
+        with translate_errors():
+            self._client.api.connect_container_to_network(
+                container_id,
+                network,
+                ipv4_address=None if ipv6 else address or None,
+                ipv6_address=address if ipv6 else None,
+                aliases=list(aliases) or None,
+            )
+
+    def disconnect_network(self, network: str, container_id: str) -> None:
+        """Detach a container."""
+        with translate_errors():
+            self._client.api.disconnect_container_from_network(container_id, network)
+
+    def update_network_dns(self, name: str, add: tuple[str, ...], remove: tuple[str, ...]) -> None:
+        """Refuse: Docker has no API to change a network."""
+        raise UnsupportedError("Docker cannot change an existing network")
 
     def close(self) -> None:
         """Release the connection."""

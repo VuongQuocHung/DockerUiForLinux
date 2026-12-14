@@ -387,6 +387,52 @@ class NetworkSummary:
 
 
 @dataclass(frozen=True, slots=True)
+class Subnet:
+    """One address block of a network. `ip_range` is a CIDR inside it."""
+
+    subnet: str
+    gateway: str = ""
+    ip_range: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class NetworkDetail:
+    """``network inspect``."""
+
+    id: str
+    name: str
+    driver: str
+    scope: str
+    created: datetime | None
+    subnets: tuple[Subnet, ...]
+    internal: bool
+    ipv6: bool
+    options: tuple[tuple[str, str], ...]
+    labels: tuple[tuple[str, str], ...]
+    dns_servers: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class NetworkSpec:  # pylint: disable=too-many-instance-attributes
+    """How to create a network. Empty values keep the engine's defaults."""
+
+    name: str
+    driver: str = "bridge"
+    subnet: str = ""
+    gateway: str = ""
+    ip_range: str = ""
+    internal: bool = False
+    ipv6: bool = False
+    labels: tuple[tuple[str, str], ...] = ()
+    ipam_driver: str = ""
+    options: tuple[tuple[str, str], ...] = ()
+    mtu: int = 0
+    parent: str = ""
+    mode: str = ""
+    attachable: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class ContainerStats:
     """A single resource-usage sample of a running container.
 
@@ -599,6 +645,48 @@ class ContainerRuntime(ABC):
     @abstractmethod
     def import_volume(self, name: str, path: Path) -> None:
         """Extract the tar archive at `path` over the volume's content."""
+
+    @abstractmethod
+    def network_drivers(self) -> tuple[str, ...]:
+        """Return the drivers a network can be created with on this daemon."""
+
+    @abstractmethod
+    def supports_dns_update(self) -> bool:
+        """Tell whether the DNS servers of an existing network can be changed."""
+
+    @abstractmethod
+    def inspect_network(self, name: str) -> NetworkDetail:
+        """Return the details of a network."""
+
+    @abstractmethod
+    def network_containers(self, name: str) -> tuple[ContainerSummary, ...]:
+        """Return the containers, running or not, attached to a network."""
+
+    @abstractmethod
+    def create_network(self, spec: NetworkSpec) -> None:
+        """Create a network."""
+
+    @abstractmethod
+    def remove_network(self, name: str) -> None:
+        """Delete a network."""
+
+    @abstractmethod
+    def connect_network(
+        self, network: str, container_id: str, address: str = "", aliases: tuple[str, ...] = ()
+    ) -> None:
+        """Attach a container, optionally with an address and aliases."""
+
+    @abstractmethod
+    def disconnect_network(self, network: str, container_id: str) -> None:
+        """Detach a container."""
+
+    @abstractmethod
+    def update_network_dns(self, name: str, add: tuple[str, ...], remove: tuple[str, ...]) -> None:
+        """Add and remove DNS servers.
+
+        Raises:
+            UnsupportedError: the engine cannot change a network.
+        """
 
     @abstractmethod
     def close(self) -> None:

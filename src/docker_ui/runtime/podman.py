@@ -9,6 +9,7 @@ through the SDK's own HTTP client, ``client.api``.
 from __future__ import annotations
 
 import io
+import ipaddress
 import json
 import socket
 import time
@@ -35,13 +36,17 @@ from docker_ui.runtime.base import (
     EventStream,
     ImageDetail,
     ImageSummary,
+    NetworkDetail,
+    NetworkSpec,
     NetworkSummary,
     NotFoundError,
     PruneResult,
     RegistryAuth,
     RuntimeInfo,
     RuntimeKind,
+    Subnet,
     TerminalSession,
+    UnsupportedError,
     UsageGroup,
     UsageKind,
     VolumeDetail,
@@ -449,7 +454,7 @@ class PodmanRuntime(ContainerRuntime):
 
     def volume_users(self, name: str) -> tuple[str, ...]:
         """Return the names of the containers mounting a volume."""
-        return self._containers_where("volume", name)
+        return tuple(item.name for item in self._containers_where("volume", name))
 
     def create_volume(
         self,
@@ -480,14 +485,15 @@ class PodmanRuntime(ContainerRuntime):
 
     def export_volume(self, name: str, path: Path) -> None:
         """Write the volume's content as a tar archive to `path`."""
-        response = self._request("get", f"/volumes/{quote_plus(name)}/export", stream=True)
+        with self._volume_archive_api(name):
+            response = self._request("get", f"/volumes/{quote_plus(name)}/export", stream=True)
         with translate_errors(), path.open("wb") as archive:
             for chunk in response.iter_content(chunk_size=_CHUNK):
                 archive.write(chunk)
 
     def import_volume(self, name: str, path: Path) -> None:
         """Extract the tar archive at `path` over the volume's content."""
-        with translate_errors(), path.open("rb") as archive:
+        with self._volume_archive_api(name), translate_errors(), path.open("rb") as archive:
             self._request(
                 "post",
                 f"/volumes/{quote_plus(name)}/import",
@@ -495,13 +501,107 @@ class PodmanRuntime(ContainerRuntime):
                 headers={"Content-Type": "application/x-tar"},
             )
 
-    def _containers_where(self, name: str, value: str) -> tuple[str, ...]:
+    @contextmanager
+    def _volume_archive_api(self, name: str) -> Iterator[None]:
+        """Explain the 404 of a Podman older than 5.6, which lacks the endpoints."""
+        try:
+            yield
+        except NotFoundError as error:
+            self.inspect_volume(name)  # raises if it is the volume that is missing
+            raise UnsupportedError(
+                "Exporting and importing volumes needs Podman 5.6 or newer"
+            ) from error
+
+    def network_drivers(self) -> tuple[str, ...]:
+        """Return the service's network plugins."""
+        with translate_errors():
+            data = self._client.info()
+        return tuple(str(name) for name in payload.sequence(data, "plugins", "network"))
+
+    def supports_dns_update(self) -> bool:
+        """Only the netavark backend can change a network."""
+        with translate_errors():
+            data = self._client.info()
+        return payload.text(data, "host", "networkBackend") == "netavark"
+
+    def inspect_network(self, name: str) -> NetworkDetail:
+        """Return the details of a network."""
+        data = self._request("get", f"/networks/{quote_plus(name)}/json").json()
+        return NetworkDetail(
+            id=payload.text(data, "id"),
+            name=payload.text(data, "name"),
+            driver=payload.text(data, "driver"),
+            scope="local",
+            created=payload.timestamp(payload.text(data, "created")),
+            subnets=tuple(
+                Subnet(
+                    payload.text(item, "subnet"),
+                    payload.text(item, "gateway"),
+                    "-".join(
+                        part
+                        for part in (
+                            payload.text(item, "lease_range", "start_ip"),
+                            payload.text(item, "lease_range", "end_ip"),
+                        )
+                        if part
+                    ),
+                )
+                for item in payload.sequence(data, "subnets")
+            ),
+            internal=payload.boolean(data, "internal"),
+            ipv6=payload.boolean(data, "ipv6_enabled"),
+            options=volume_data.pairs(data, "options"),
+            labels=volume_data.pairs(data, "labels"),
+            dns_servers=tuple(str(item) for item in payload.sequence(data, "network_dns_servers")),
+        )
+
+    def network_containers(self, name: str) -> tuple[ContainerSummary, ...]:
+        """Return the containers, running or not, attached to a network."""
+        return self._containers_where("network", name)
+
+    def create_network(self, spec: NetworkSpec) -> None:
+        """Create a network."""
+        self._post_json("/networks/create", _network_body(spec))
+
+    def remove_network(self, name: str) -> None:
+        """Delete a network."""
+        self._request("delete", f"/networks/{quote_plus(name)}")
+
+    def connect_network(
+        self, network: str, container_id: str, address: str = "", aliases: tuple[str, ...] = ()
+    ) -> None:
+        """Attach a container."""
+        body: dict[str, object] = {"container": container_id}
+        if address:
+            body["static_ips"] = [address]
+        if aliases:
+            body["aliases"] = list(aliases)
+        self._post_json(f"/networks/{quote_plus(network)}/connect", body)
+
+    def disconnect_network(self, network: str, container_id: str) -> None:
+        """Detach a container."""
+        self._post_json(f"/networks/{quote_plus(network)}/disconnect", {"Container": container_id})
+
+    def update_network_dns(self, name: str, add: tuple[str, ...], remove: tuple[str, ...]) -> None:
+        """Add and remove DNS servers."""
+        body = {"adddnsservers": list(add), "removednsservers": list(remove)}
+        self._post_json(f"/networks/{quote_plus(name)}/update", body)
+
+    def _post_json(self, path: str, body: Mapping[str, object]) -> Any:
+        return self._request(
+            "post",
+            path,
+            data=json.dumps(body),
+            headers={"Content-Type": "application/json"},
+        )
+
+    def _containers_where(self, name: str, value: str) -> tuple[ContainerSummary, ...]:
         response = self._request(
             "get",
             "/containers/json",
             params={"all": True, "filters": json.dumps({name: [value]})},
         )
-        return tuple(self._container(item).name for item in response.json() or [])
+        return tuple(self._container(item) for item in response.json() or [])
 
     def _request(self, method: str, path: str, **options: Any) -> Any:
         """Call a libpod endpoint and raise the translated error on failure."""
@@ -598,4 +698,35 @@ def _spec_generator(spec: ContainerSpec) -> dict[str, object]:
     elif spec.network:
         body["netns"] = {"nsmode": "bridge"}
         body["Networks"] = {spec.network: {}}
+    return {key: value for key, value in body.items() if value}
+
+
+def _network_body(spec: NetworkSpec) -> dict[str, object]:
+    """Map a `NetworkSpec` to libpod's network object."""
+    options = dict(spec.options)
+    if spec.mtu:
+        options["mtu"] = str(spec.mtu)
+    if spec.mode:
+        options["mode"] = spec.mode
+    subnets = []
+    if spec.subnet:
+        subnet: dict[str, object] = {"subnet": spec.subnet}
+        if spec.gateway:
+            subnet["gateway"] = spec.gateway
+        if spec.ip_range:
+            block = ipaddress.ip_network(spec.ip_range)
+            subnet["lease_range"] = {"start_ip": str(block[0]), "end_ip": str(block[-1])}
+        subnets.append(subnet)
+    body: dict[str, object] = {
+        "name": spec.name,
+        "driver": spec.driver,
+        "network_interface": spec.parent,
+        "subnets": subnets,
+        "internal": spec.internal,
+        "ipv6_enabled": spec.ipv6,
+        "dns_enabled": spec.driver == "bridge",
+        "labels": dict(spec.labels),
+        "options": options,
+        "ipam_options": {"driver": spec.ipam_driver} if spec.ipam_driver else {},
+    }
     return {key: value for key, value in body.items() if value}

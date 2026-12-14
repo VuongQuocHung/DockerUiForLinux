@@ -17,6 +17,8 @@ from docker_ui.runtime.base import (
     EventStream,
     ImageDetail,
     ImageSummary,
+    NetworkDetail,
+    NetworkSpec,
     NetworkSummary,
     NotFoundError,
     PruneResult,
@@ -53,6 +55,10 @@ class FakeRuntime(ContainerRuntime):  # pylint: disable=too-many-instance-attrib
     container_details: dict[str, ContainerDetail] = field(default_factory=dict)
     failing: set[str] = field(default_factory=set)
     users: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    attached: dict[str, tuple[ContainerSummary, ...]] = field(default_factory=dict)
+    drivers: tuple[str, ...] = ("bridge", "macvlan", "ipvlan")
+    dns_update: bool = False
+    dns_servers: tuple[str, ...] = ()
 
     @property
     def kind(self) -> RuntimeKind:
@@ -229,6 +235,49 @@ class FakeRuntime(ContainerRuntime):  # pylint: disable=too-many-instance-attrib
     def import_volume(self, name: str, path: Path) -> None:
         """Record what arrived."""
         self._record("import_volume", name, path.read_text(encoding="utf-8"))
+
+    def network_drivers(self) -> tuple[str, ...]:
+        """Return `drivers`."""
+        self._check()
+        return self.drivers
+
+    def supports_dns_update(self) -> bool:
+        """Return `dns_update`."""
+        return self.dns_update
+
+    def inspect_network(self, name: str) -> NetworkDetail:
+        """Describe a network."""
+        self._check()
+        return NetworkDetail(
+            name, name, "bridge", "local", None, (), False, False, (), (), self.dns_servers
+        )
+
+    def network_containers(self, name: str) -> tuple[ContainerSummary, ...]:
+        """Return the entry of `attached`."""
+        self._check()
+        return self.attached.get(name, ())
+
+    def create_network(self, spec: NetworkSpec) -> None:
+        """Record the creation."""
+        self._record("create_network", spec)
+
+    def remove_network(self, name: str) -> None:
+        """Record the removal."""
+        self._act("remove_network", name)
+
+    def connect_network(
+        self, network: str, container_id: str, address: str = "", aliases: tuple[str, ...] = ()
+    ) -> None:
+        """Record the connection."""
+        self._record("connect", network, container_id, address, aliases)
+
+    def disconnect_network(self, network: str, container_id: str) -> None:
+        """Record the disconnection."""
+        self._record("disconnect", network, container_id)
+
+    def update_network_dns(self, name: str, add: tuple[str, ...], remove: tuple[str, ...]) -> None:
+        """Record the update."""
+        self._record("dns", name, add, remove)
 
     def close(self) -> None:
         """Record that the runtime was closed."""

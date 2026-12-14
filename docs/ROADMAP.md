@@ -144,12 +144,14 @@ Chưa kiểm với daemon thật: Podman (mới test bằng server libpod giả)
 
 ### Giai đoạn 8. Network
 
-- [ ] List: tên, driver. Danh sách driver lấy từ runtime.
-- [ ] Tạo: phần chính gồm tên, driver, subnet, gateway; vùng thu gọn gồm dải IP, internal, IPv6, label, IPAM driver, MTU, interface cha và mode cho macvlan/ipvlan, attachable cho overlay. Ràng buộc macvlan/ipvlan chỉ cho Podman rootful.
-- [ ] Sửa DNS: chỉ Podman với backend netavark. Thao tác bị ẩn trên Docker.
-- [ ] Dialog xem, gắn container (IP và alias), gỡ container.
-- [ ] Xóa có chặn mạng có sẵn và mạng còn container gắn vào. Prune.
-- [ ] Test: validate CIDR và gateway, nhận diện mạng có sẵn, ma trận driver theo runtime và mode.
+- [x] List: tên, driver. Danh sách driver lấy từ runtime.
+- [x] Tạo: phần chính gồm tên, driver, subnet, gateway; vùng thu gọn gồm dải IP, internal, IPv6, label, IPAM driver, MTU, interface cha và mode cho macvlan/ipvlan, attachable cho overlay. Ràng buộc macvlan/ipvlan chỉ cho Podman rootful.
+- [x] Sửa DNS: chỉ Podman với backend netavark. Thao tác bị ẩn trên Docker.
+- [x] Dialog xem, gắn container (IP và alias), gỡ container.
+- [x] Xóa có chặn mạng có sẵn và mạng còn container gắn vào. Prune.
+- [x] Test: validate CIDR và gateway, nhận diện mạng có sẵn, ma trận driver theo runtime và mode.
+
+Đã kiểm trên Docker thật: tạo bridge và macvlan, gắn container với IP và alias, gỡ, chặn xóa. Docker cho phép xóa network còn container đã dừng gắn vào, nên ứng dụng tự kiểm tra cả container dừng, cho cả xóa lẫn prune. Chức năng Podman (sửa DNS, tạo network) mới đối chiếu với mã nguồn Podman 5.4, chưa chạy thật.
 
 ### Giai đoạn 9. System
 
@@ -185,7 +187,7 @@ Chưa kiểm với daemon thật: Podman (mới test bằng server libpod giả)
 
 | Rủi ro | Cách xử lý |
 |---|---|
-| podman-py 5.8 có `volume export_archive/import_archive` nhưng giữ cả file tar trong RAM. | Giai đoạn 7 dùng `client.api` với `stream=True`. |
+| Endpoint export/import volume của libpod chỉ có từ Podman 5.6 (Ubuntu 24.04 đóng gói 4.9). Ứng dụng báo lỗi rõ ràng trên bản cũ. podman-py còn giữ cả file tar trong RAM. | Giai đoạn 7 dùng `client.api` với `stream=True`. |
 | podman-py không có network update. | Giai đoạn 8 gọi `POST /networks/{name}/update` qua `client.api`; cần đối chiếu body với tài liệu libpod. |
 | podman-py bỏ qua cấu hình TLS. | `factory.connect` từ chối Podman kèm TLS (`UnsupportedError`). Dùng `ssh://`. |
 | SSH của podman-py tắt kiểm tra host key; docker-py cần paramiko và không nhận identity. | Đã thay bằng `runtime/ssh_tunnel.py` dùng `ssh` của hệ thống. Máy phải tin host key từ trước, và khóa có passphrase phải nằm trong ssh-agent. |
