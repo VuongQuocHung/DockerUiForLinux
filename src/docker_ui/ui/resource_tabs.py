@@ -31,7 +31,7 @@ class ResourceTabs:
         for page in self.pages:
             self.stack.add_titled_with_icon(page, page.name, page.title, page.icon)
             self.header.add_named(page.header, page.name)
-        self.switcher = Adw.ViewSwitcher(stack=self.stack, policy=Adw.ViewSwitcherPolicy.WIDE)
+        self.switcher = Adw.ViewSwitcher(stack=self.stack, policy=Adw.ViewSwitcherPolicy.NARROW)
         self.switcher_bar = Adw.ViewSwitcherBar(stack=self.stack)
         self.stack.connect("notify::visible-child-name", self._changed)
 

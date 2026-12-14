@@ -479,9 +479,7 @@ class PodmanRuntime(ContainerRuntime):
 
     def prune_volumes(self) -> PruneResult:
         """Delete every volume that no container references."""
-        results = self._request("post", "/volumes/prune").json() or []
-        removed = [item for item in results if not payload.text(item, "Err")]
-        return PruneResult(len(removed), sum(payload.integer(item, "Size") for item in removed))
+        return _pruned(self._request("post", "/volumes/prune").json())
 
     def export_volume(self, name: str, path: Path) -> None:
         """Write the volume's content as a tar archive to `path`."""
@@ -586,6 +584,18 @@ class PodmanRuntime(ContainerRuntime):
         """Add and remove DNS servers."""
         body = {"adddnsservers": list(add), "removednsservers": list(remove)}
         self._post_json(f"/networks/{quote_plus(name)}/update", body)
+
+    def prune_containers(self) -> PruneResult:
+        """Delete all stopped containers."""
+        return _pruned(self._request("post", "/containers/prune").json())
+
+    def prune_images(self) -> PruneResult:
+        """Delete every image that no container uses."""
+        return _pruned(self._request("post", "/images/prune", params={"all": True}).json())
+
+    def prune_build_cache(self) -> PruneResult:
+        """Refuse: ``system df`` of Podman reports no build cache."""
+        raise UnsupportedError("Podman has no build cache to delete")
 
     def _post_json(self, path: str, body: Mapping[str, object]) -> Any:
         return self._request(
@@ -699,6 +709,13 @@ def _spec_generator(spec: ContainerSpec) -> dict[str, object]:
         body["netns"] = {"nsmode": "bridge"}
         body["Networks"] = {spec.network: {}}
     return {key: value for key, value in body.items() if value}
+
+
+def _pruned(reports: object) -> PruneResult:
+    """Sum libpod's prune reports, ``[{Id, Err, Size}]``."""
+    items = reports if isinstance(reports, list) else []
+    removed = [item for item in items if not payload.text(item, "Err")]
+    return PruneResult(len(removed), sum(payload.integer(item, "Size") for item in removed))
 
 
 def _network_body(spec: NetworkSpec) -> dict[str, object]:

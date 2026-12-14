@@ -19,6 +19,8 @@ from docker_ui.registry.secrets import KeyringSecretStore
 from docker_ui.registry.service import RegistryService
 from docker_ui.registry.view import RegistryPage
 from docker_ui.settings import SettingsStore
+from docker_ui.system.service import SystemService
+from docker_ui.system.view import SystemPage
 from docker_ui.tasks import TaskRunner
 from docker_ui.ui.context import AppContext
 from docker_ui.ui.gtk import Adw, GLib
@@ -57,6 +59,8 @@ class DockerUiApplication(Adw.Application):
             lambda: settings.settings.notifications,
         )
         registries = RegistryService(KeyringSecretStore())
+        networks = NetworkService(connections)
+        volumes = VolumeService(connections)
         self._context = AppContext(
             connections,
             tasks,
@@ -65,8 +69,9 @@ class DockerUiApplication(Adw.Application):
             registries,
             ImageService(connections, registries),
             ContainerService(connections),
-            VolumeService(connections),
-            NetworkService(connections),
+            volumes,
+            networks,
+            SystemService(connections, networks, volumes),
         )
 
     def do_activate(self) -> None:  # pylint: disable=arguments-differ
@@ -99,6 +104,7 @@ class DockerUiApplication(Adw.Application):
             ContainerPage(context),
             VolumePage(context),
             NetworkPage(context),
+            SystemPage(context),
         )
 
     def _autoconnect(self, connection_id: str) -> bool:

@@ -155,10 +155,12 @@ Chưa kiểm với daemon thật: Podman (mới test bằng server libpod giả)
 
 ### Giai đoạn 9. System
 
-- [ ] Phần dung lượng: biểu đồ cơ cấu theo các nhóm có trong `system df`, phần đang dùng so với phần thu hồi được, bảng số, nút làm mới. Biểu đồ đĩa chỉ hiện khi `info` trả số.
-- [ ] Phần sự kiện: stream `system events` chạy ở worker thread, lọc theo loại resource, mỗi dòng gồm thời điểm, loại, hành động và tên.
-- [ ] Prune theo nhóm (volume tắt sẵn, build cache chỉ khi runtime có), chạy nền, tải lại dung lượng khi xong.
-- [ ] Test: chuẩn hóa `system df` của Docker và Podman, lọc sự kiện, dựng tham số prune.
+- [x] Phần dung lượng: biểu đồ cơ cấu theo các nhóm có trong `system df`, phần đang dùng so với phần thu hồi được, bảng số, nút làm mới. Biểu đồ đĩa chỉ hiện khi `info` trả số.
+- [x] Phần sự kiện: stream `system events` chạy ở worker thread, lọc theo loại resource, mỗi dòng gồm thời điểm, loại, hành động và tên.
+- [x] Prune theo nhóm (volume tắt sẵn, build cache chỉ khi runtime có), chạy nền, tải lại dung lượng khi xong.
+- [x] Test: chuẩn hóa `system df` của Docker và Podman, lọc sự kiện, dựng tham số prune.
+
+Đã kiểm trên Docker thật: số liệu dung lượng và stream sự kiện. **Prune chưa chạy trên daemon thật** vì sẽ xóa dữ liệu của máy dev; mới có test với runtime giả.
 
 ### Giai đoạn 10. App shell và Settings
 

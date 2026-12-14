@@ -279,6 +279,21 @@ class FakeRuntime(ContainerRuntime):  # pylint: disable=too-many-instance-attrib
         """Record the update."""
         self._record("dns", name, add, remove)
 
+    def prune_containers(self) -> PruneResult:
+        """Record the prune."""
+        self._record("prune_containers")
+        return PruneResult(1, 10)
+
+    def prune_images(self) -> PruneResult:
+        """Record the prune."""
+        self._record("prune_images")
+        return PruneResult(2, 20)
+
+    def prune_build_cache(self) -> PruneResult:
+        """Record the prune."""
+        self._record("prune_build_cache")
+        return PruneResult(3, 30)
+
     def close(self) -> None:
         """Record that the runtime was closed."""
         self.closed = True

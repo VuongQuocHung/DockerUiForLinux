@@ -20,7 +20,7 @@ from docker_ui.ui.resource_tabs import ResourceTabs, Tab
 from docker_ui.ui.widgets import button
 
 _SIDEBAR_WIDTH = 72
-_NARROW = "max-width: 720sp"
+_NARROW = "max-width: 820sp"
 
 
 class MainWindow(Adw.ApplicationWindow):  # pylint: disable=too-many-instance-attributes

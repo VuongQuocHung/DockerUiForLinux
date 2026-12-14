@@ -689,5 +689,21 @@ class ContainerRuntime(ABC):
         """
 
     @abstractmethod
+    def prune_containers(self) -> PruneResult:
+        """Delete all stopped containers."""
+
+    @abstractmethod
+    def prune_images(self) -> PruneResult:
+        """Delete every image that no container uses, tagged ones included."""
+
+    @abstractmethod
+    def prune_build_cache(self) -> PruneResult:
+        """Delete the unused build cache.
+
+        Raises:
+            UnsupportedError: the engine has no build cache to prune.
+        """
+
+    @abstractmethod
     def close(self) -> None:
         """Release the connection."""

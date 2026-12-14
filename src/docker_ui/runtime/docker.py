@@ -569,6 +569,24 @@ class DockerRuntime(ContainerRuntime):
         """Refuse: Docker has no API to change a network."""
         raise UnsupportedError("Docker cannot change an existing network")
 
+    def prune_containers(self) -> PruneResult:
+        """Delete all stopped containers."""
+        with translate_errors():
+            data = self._client.api.prune_containers()
+        return _pruned(data, "ContainersDeleted")
+
+    def prune_images(self) -> PruneResult:
+        """Delete every image that no container uses."""
+        with translate_errors():
+            data = self._client.api.prune_images(filters={"dangling": False})
+        return _pruned(data, "ImagesDeleted")
+
+    def prune_build_cache(self) -> PruneResult:
+        """Delete the unused build cache."""
+        with translate_errors():
+            data = self._client.api.prune_builds(all=True)
+        return _pruned(data, "CachesDeleted")
+
     def close(self) -> None:
         """Release the connection."""
         self._client.close()
@@ -657,6 +675,13 @@ class DockerRuntime(ContainerRuntime):
                 if not payload.boolean(item, "InUse")
             ),
         )
+
+
+def _pruned(data: Mapping[str, object], key: str) -> PruneResult:
+    items = payload.sequence(data, key)
+    # An untagged entry precedes each deleted image; count deletions only.
+    deleted = [item for item in items if not payload.text(item, "Untagged")]
+    return PruneResult(len(deleted), payload.integer(data, "SpaceReclaimed"))
 
 
 def _create_options(spec: ContainerSpec) -> dict[str, Any]:

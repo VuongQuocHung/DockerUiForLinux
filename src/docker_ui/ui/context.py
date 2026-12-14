@@ -13,6 +13,7 @@ from docker_ui.notifications import Notifier
 from docker_ui.registry.service import RegistryService
 from docker_ui.runtime.base import PermissionRequiredError
 from docker_ui.settings import SettingsStore
+from docker_ui.system.service import SystemService
 from docker_ui.tasks import TaskRunner
 from docker_ui.volume.service import VolumeService
 
@@ -30,6 +31,7 @@ class AppContext:
     containers: ContainerService
     volumes: VolumeService
     networks: NetworkService
+    system: SystemService
 
     def run[T](  # pylint: disable=too-many-arguments,too-many-positional-arguments
         self,
