@@ -12,7 +12,7 @@ from docker_ui.connection.view import (
     confirm_delete_connection,
     show_connection,
 )
-from docker_ui.runtime.base import PermissionRequiredError
+from docker_ui.runtime.base import PermissionRequiredError, RuntimeKind
 from docker_ui.ui.connection_sidebar import ConnectionSidebar, SidebarItem
 from docker_ui.ui.context import AppContext
 from docker_ui.ui.dialogs import confirm
@@ -314,7 +314,12 @@ class MainWindow(Adw.ApplicationWindow):  # pylint: disable=too-many-instance-at
         confirm(
             self,
             f"Stop {connection.runtime.value.title()}?",
-            "Running containers of this runtime are stopped with it.",
+            # Podman has no daemon: its containers outlive the API service.
+            (
+                "Running containers keep running; only the API service stops."
+                if connection.runtime is RuntimeKind.PODMAN
+                else "Running containers of this runtime are stopped with it."
+            ),
             "Stop",
             stop,
         )

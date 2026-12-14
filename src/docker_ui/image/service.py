@@ -19,7 +19,6 @@ from docker_ui.image.model import (
 from docker_ui.registry.model import DOCKER_HUB, Registry
 from docker_ui.registry.service import RegistryService
 from docker_ui.runtime.base import (
-    ContainerRuntime,
     ContainerRuntimeError,
     ImageDetail,
     ImageSummary,
@@ -174,7 +173,8 @@ class ImageService:
         """Copy an image to another connection through this computer.
 
         The archive is saved from the source into a private temporary
-        directory, loaded on the target and tagged `target_name`.
+        directory, loaded on the target and tagged `target_name`. It is saved
+        by ID, so it carries no names that could move a tag on the target.
         """
         repository, tag = repository_and_tag(target_name)
         name = f"{repository}:{tag}"
@@ -184,20 +184,11 @@ class ImageService:
             tempfile.TemporaryDirectory(prefix="docker-ui-") as directory,
         ):
             archive = Path(directory) / "image.tar"
-            source.save_image(reference, archive)
-            existing = _tags(target)
+            source.save_image(source.inspect_image(reference).id, archive)
             loaded = target.load_image(archive)
             if not loaded:
                 raise ContainerRuntimeError("The target did not report the loaded image")
             target.tag_image(loaded[0], repository, tag)
-            # Drop the source's name unless the target already had it.
-            named = not reference.startswith("sha256:") and ":" in reference
-            if named and loaded[0] == reference and reference not in {name, *existing}:
-                target.remove_image(reference)
-
-
-def _tags(runtime: ContainerRuntime) -> set[str]:
-    return {tag for image in runtime.list_images() for tag in image.tags}
 
 
 def _redact(message: str, variables: Sequence[str]) -> str:

@@ -186,10 +186,12 @@ Chưa kiểm với daemon thật: Podman (mới test bằng server libpod giả)
 - [x] Rà theo GNOME HIG: tooltip và nhãn accessibility cho nút chỉ có icon, thao tác chính dùng được bằng bàn phím, dialog modal.
 - [x] Soát log để chắc không lộ bí mật.
 - [x] README: yêu cầu hệ thống, cách chạy từ source, cách build.
-- [ ] Smoke test trên Docker rootful, Docker rootless, Podman rootless, Podman rootful và một daemon từ xa.
+- [ ] Smoke test trên Docker rootful (đã), Podman rootless (đã), Docker rootless, Podman rootful và một daemon từ xa.
 - [ ] Gắn annotated tag `v0.1.0` trên `main`.
 
 Đã làm: phím tắt chuyển tab, tạo mới, cài đặt và thoát; Enter gửi form; checkbox đọc được tên record; gỡ một tag (không phải tag cuối) dùng toast có nút Undo thay cho hộp thoại, đã thử trên Docker thật bằng một tag tạm; lỗi tác vụ nền chỉ ghi loại lỗi vào log vì nội dung lỗi build có thể chứa biến môi trường. "Ngắt container" vẫn hỏi bằng hộp thoại vì Undo không khôi phục được IP và alias cũ. Chưa làm: kiểm bằng trình đọc màn hình (Orca). Smoke test mới có Docker rootful; chưa có Docker rootless, Podman và daemon từ xa. Tag `v0.1.0` chờ chủ repo quyết định vì sẽ công khai bản phát hành.
+
+Đã kiểm trên Podman 5.7 rootless thật: bật và tắt runtime qua D-Bus, pull, tag, rebuild, save/load, tạo và nhân bản container, thống kê, terminal (cả widget VTE), volume (export, import, sao chép hai chiều với Docker), network (sửa DNS, connect, disconnect), `system df`, sự kiện, prune. Đợt này phát hiện và đã sửa: sao chép image làm tag trùng tên ở máy đích bị chuyển sang image khác; nhân bản container trên Podman sai network; Disconnect bị tự kết nối lại; app báo lỗi lúc mở với runtime chưa chạy; hộp thoại Stop Podman nói sai rằng container sẽ dừng.
 
 ## Rủi ro cần làm spike sớm
 

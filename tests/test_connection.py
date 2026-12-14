@@ -179,6 +179,55 @@ class ServiceTests(unittest.TestCase):
             self._service.start_runtime(profile.id)
         self.assertIsNone(self._service.runtime(profile.id))
 
+    def _local_profile(self) -> tuple[Connection, Path]:
+        """Add a profile whose socket is a file that exists."""
+        socket = self._path.parent / "daemon.sock"
+        socket.touch()
+        profile = Connection(_DOCKER, _ROOTFUL, f"unix://{socket}")
+        self._service.add(profile)
+        return profile, socket
+
+    def _replace(self, socket: Path) -> None:
+        """Recreate the socket, as a restarting daemon does."""
+        fresh = socket.with_suffix(".new")
+        fresh.touch()
+        fresh.replace(socket)
+
+    def test_disconnect_is_not_undone(self) -> None:
+        """Only a new socket, or enabling again, brings the session back."""
+        profile, socket = self._local_profile()
+        self.assertEqual(self._service.ready_to_autoconnect(), (profile.id,))
+        self._service.connect(profile.id)
+        self._service.disconnect(profile.id)
+        self.assertEqual(self._service.ready_to_autoconnect(), ())
+        self._replace(socket)
+        self.assertEqual(self._service.ready_to_autoconnect(), (profile.id,))
+        self._service.disconnect(profile.id)
+        self._service.set_enabled(profile.id, False)
+        self._service.set_enabled(profile.id, True)
+        self.assertEqual(self._service.ready_to_autoconnect(), (profile.id,))
+
+    def test_startup_skips_a_missing_socket(self) -> None:
+        """A runtime that is not running is not reported as a failure."""
+        profile, socket = self._local_profile()
+        remote = Connection(_DOCKER, _ROOTFUL, "tcp://h:1")
+        self._service.add(remote)
+        self.assertEqual(self._service.autoconnect_at_startup(), (profile.id, remote.id))
+        socket.unlink()
+        self.assertEqual(self._service.autoconnect_at_startup(), (remote.id,))
+
+    def test_failure_is_not_retried_while_the_socket_stays(self) -> None:
+        """A socket left behind by a stopped daemon is tried once."""
+        profile, socket = self._local_profile()
+        self._connect_error = RuntimeUnavailableError("refused")
+        with self.assertRaises(RuntimeUnavailableError):
+            self._service.connect(profile.id)
+        self.assertEqual(self._service.ready_to_autoconnect(), ())
+        socket.unlink()
+        self.assertEqual(self._service.ready_to_autoconnect(), ())
+        socket.touch()
+        self.assertEqual(self._service.ready_to_autoconnect(), (profile.id,))
+
     def test_profile_without_unit_cannot_be_controlled(self) -> None:
         """Remote endpoints have no unit to start."""
         profile = Connection(_DOCKER, _ROOTFUL, "tcp://h:1", autostart=True)

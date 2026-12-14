@@ -57,6 +57,32 @@ def describe(connection: Connection) -> str:
     )
 
 
+def _socket_state(connection: Connection) -> tuple[int, int] | None:
+    """Identify the local socket file, None when there is none."""
+    parts = urlsplit(connection.endpoint)
+    if parts.scheme != "unix":
+        return None
+    try:
+        status = os.stat(parts.path)
+    except OSError:
+        return None
+    return status.st_ino, status.st_ctime_ns
+
+
+def _socket_missing(connection: Connection) -> bool:
+    """Tell whether a local socket is certainly absent, not merely forbidden."""
+    parts = urlsplit(connection.endpoint)
+    if parts.scheme != "unix":
+        return False
+    try:
+        os.stat(parts.path)
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    return False
+
+
 class ConnectionService:
     """Manage profiles and the live runtime session of each.
 
@@ -80,8 +106,9 @@ class ConnectionService:
         self._sleep = sleep
         self._sessions: dict[str, ContainerRuntime] = {}
         self._lock = threading.Lock()
-        # Profiles that failed; not retried until their socket reappears.
-        self._failed: set[str] = set()
+        # Profiles that failed or that the user disconnected, with the socket
+        # seen then: they are not autoconnected until that socket is replaced.
+        self._held: dict[str, tuple[int, int] | None] = {}
 
     def switch_to(self, connection_id: str) -> None:
         """Record that the user switched to another connection."""
@@ -112,13 +139,15 @@ class ConnectionService:
         previous = self.get(connection.id)
         self._store.save(connection)
         if previous.to_endpoint() != connection.to_endpoint() or not connection.enabled:
-            self.disconnect(connection.id)
+            self._close_session(connection.id)
+            self._held.pop(connection.id, None)
         _LOGGER.info("Connection edited: %s", describe(connection))
 
     def delete(self, connection_id: str) -> None:
         """Close and remove a profile."""
         connection = self.get(connection_id)
-        self.disconnect(connection_id)
+        self._close_session(connection_id)
+        self._held.pop(connection_id, None)
         self._store.delete(connection_id)
         _LOGGER.info("Connection deleted: %s", describe(connection))
 
@@ -127,7 +156,8 @@ class ConnectionService:
         connection = replace(self.get(connection_id), enabled=enabled)
         self._store.save(connection)
         if not enabled:
-            self.disconnect(connection_id)
+            self._close_session(connection_id)
+        self._held.pop(connection_id, None)
         _LOGGER.info(
             "Connection %s: %s", "enabled" if enabled else "disabled", describe(connection)
         )
@@ -179,11 +209,11 @@ class ConnectionService:
             runtime = self._connector(connection.to_endpoint())
         except (ContainerRuntimeError, ValueError) as error:
             _LOGGER.warning("Connection failed: %s: %s", describe(connection), error)
-            self._failed.add(connection_id)
+            self._held[connection_id] = _socket_state(connection)
             raise
         with self._lock:
             winner = self._sessions.setdefault(connection_id, runtime)
-        self._failed.discard(connection_id)
+        self._held.pop(connection_id, None)
         if winner is not runtime:
             runtime.close()
         else:
@@ -191,7 +221,11 @@ class ConnectionService:
         return winner
 
     def disconnect(self, connection_id: str) -> None:
-        """Close the session, if any."""
+        """Close the session because the user asked; it stays closed."""
+        self._held[connection_id] = _socket_state(self.get(connection_id))
+        self._close_session(connection_id)
+
+    def _close_session(self, connection_id: str) -> None:
         with self._lock:
             runtime = self._sessions.pop(connection_id, None)
         if runtime is not None:
@@ -200,7 +234,7 @@ class ConnectionService:
     def close(self) -> None:
         """Close every session."""
         for connection in self._store.all():
-            self.disconnect(connection.id)
+            self._close_session(connection.id)
 
     @contextmanager
     def operation(
@@ -230,28 +264,36 @@ class ConnectionService:
     def ready_to_autoconnect(self) -> tuple[str, ...]:
         """Return profiles that should connect now: a local socket has appeared.
 
-        A profile that failed is left alone until its socket has gone away and
-        come back, so a permission problem is not retried every few seconds.
+        A held profile is left alone until its socket is replaced, so a
+        permission problem is not retried every few seconds and a disconnect is
+        not undone.
         """
         ready = []
         for item in self._store.all():
-            parts = urlsplit(item.endpoint)
-            if parts.scheme != "unix":
-                continue
-            if not os.path.exists(parts.path):
-                self._failed.discard(item.id)
+            socket = _socket_state(item)
+            if socket is None:
+                if item.id in self._held:
+                    self._held[item.id] = None
             elif (
                 item.enabled
                 and item.autoconnect
-                and item.id not in self._failed
                 and self.runtime(item.id) is None
+                and (item.id not in self._held or self._held[item.id] != socket)
             ):
                 ready.append(item.id)
         return tuple(ready)
 
     def autoconnect_at_startup(self) -> tuple[str, ...]:
-        """Return the profiles to connect when the application starts."""
-        return tuple(item.id for item in self._store.all() if item.enabled and item.autoconnect)
+        """Return the profiles to connect when the application starts.
+
+        A local runtime without a socket is not running; `ready_to_autoconnect`
+        picks it up once it is.
+        """
+        return tuple(
+            item.id
+            for item in self._store.all()
+            if item.enabled and item.autoconnect and not _socket_missing(item)
+        )
 
     def can_control(self, connection: Connection) -> bool:
         """Tell whether the application may start and stop this runtime.

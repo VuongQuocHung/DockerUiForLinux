@@ -132,6 +132,35 @@ class InspectTests(unittest.TestCase):
         self.assertEqual((spec.network, spec.cpus, spec.restart_policy), ("shop_default", 1.5, ""))
         self.assertNotIn("A=1", repr(spec))
 
+    def test_clone_keeps_the_network(self) -> None:
+        """Podman's modes are mapped back to the network to join."""
+        for mode, attached, wanted in (
+            ("bridge", "bridge", ""),
+            ("bridge", "podman", ""),
+            ("pasta", "pasta", ""),
+            ("slirp4netns", "slirp4netns", ""),
+            ("bridge", "backend", "backend"),
+            ("backend", "backend", "backend"),
+            ("host", "host", "host"),
+            ("container:abc", "", ""),
+        ):
+            data = {
+                "HostConfig": {"NetworkMode": mode},
+                "NetworkSettings": {"Networks": {attached: {}} if attached else {}},
+            }
+            with self.subTest(mode=mode, attached=attached):
+                self.assertEqual(container_detail(data).spec.network, wanted)
+
+    def test_clone_drops_the_generated_hostname(self) -> None:
+        """The old container's ID is not copied; a chosen host name is."""
+        for hostname, wanted in (("abc123", ("A=1",)), ("web", ("A=1", "HOSTNAME=web"))):
+            data = {
+                "Id": "abc123def",
+                "Config": {"Hostname": hostname, "Env": ["A=1", f"HOSTNAME={hostname}"]},
+            }
+            with self.subTest(hostname=hostname):
+                self.assertEqual(container_detail(data).spec.env, wanted)
+
 
 class _FailingCreate(FakeRuntime):
     def create_container(self, spec: ContainerSpec) -> str:

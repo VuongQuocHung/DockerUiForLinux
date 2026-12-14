@@ -10,7 +10,7 @@ The full specification is in [REQUIREMENTS.md](REQUIREMENTS.md) (Vietnamese); th
 
 ## Status
 
-Version 0.1.0 is feature-complete against the specification but **not yet released**. It has been exercised against a rootful Docker daemon. Podman, rootless Docker and the arm64 build have not been run against real systems.
+Version 0.1.0 is feature-complete against the specification but **not yet released**. It has been exercised against rootful Docker 29 and rootless Podman 5.7 on Ubuntu 26.04. Rootful Podman, rootless Docker, remote daemons and the arm64 build have not been run against real systems.
 
 ## Install
 
@@ -56,6 +56,8 @@ The shortcuts are off while a container terminal has the focus, so the shell rec
 
 - An image cannot be copied straight from one daemon to another; it is saved and loaded through this computer.
 - Podman connections over TCP with TLS are not supported; use `ssh://`.
+- Stopping a Podman runtime stops its API service only; running containers keep running.
+- On Ubuntu 26.04, AppArmor can block rootless Podman from ending its `pasta` network process. Stopping the last container of a user-defined network then reports a permission error, although the container does stop. The `podman` command line does the same.
 - Exporting and importing a Podman volume needs Podman 5.6 or newer (Ubuntu 24.04 packages 4.9).
 - Starting or stopping a system-wide runtime asks for authorization through Polkit; that does not grant access to a socket only root may open.
 

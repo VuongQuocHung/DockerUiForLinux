@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import socket
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
 
 from docker_ui.runtime import payload
@@ -19,7 +19,8 @@ from docker_ui.runtime.base import (
 )
 
 _ANONYMOUS_VOLUME = re.compile(r"^[0-9a-f]{64}$")
-_DEFAULT_NETWORKS = ("", "default", "bridge", "podman")
+# "pasta" and "slirp4netns" are the default modes of rootless Podman.
+_DEFAULT_NETWORKS = ("", "default", "bridge", "podman", "pasta", "slirp4netns")
 _NANOSECONDS = 1_000_000_000
 
 
@@ -64,6 +65,27 @@ def _mounts(items: object) -> tuple[MountSpec, ...]:
     return tuple(sorted(mounts, key=lambda m: m.target))
 
 
+def _network(mode: str, attached: Sequence[str]) -> str:
+    """Return the network a copy should join, "" for the engine's default."""
+    if ":" in mode:  # another container's or a namespace path
+        return ""
+    if mode not in _DEFAULT_NETWORKS:
+        return mode
+    # Podman reports "bridge" for a container on a named network.
+    if any(name in _DEFAULT_NETWORKS for name in attached):
+        return ""
+    return next(iter(attached), "")
+
+
+def _environment(data: Mapping[str, object]) -> tuple[str, ...]:
+    """Return the variables without the host name Podman adds on start."""
+    variables = _strings(payload.mapping(data, "Config").get("Env"))
+    hostname = payload.text(data, "Config", "Hostname")
+    if not hostname or not payload.text(data, "Id").startswith(hostname):
+        return variables
+    return tuple(item for item in variables if item != f"HOSTNAME={hostname}")
+
+
 def container_detail(data: Mapping[str, object]) -> ContainerDetail:
     """Build a `ContainerDetail` from an inspect answer."""
     config = payload.mapping(data, "Config")
@@ -88,10 +110,10 @@ def container_detail(data: Mapping[str, object]) -> ContainerDetail:
     spec = ContainerSpec(
         image=payload.text(data, "ImageName") or payload.text(config, "Image"),
         name=payload.text(data, "Name").lstrip("/"),
-        env=_strings(config.get("Env")),
+        env=_environment(data),
         ports=_ports(payload.mapping(host, "PortBindings")),
         mounts=_mounts(data.get("Mounts")),
-        network="" if mode in _DEFAULT_NETWORKS or ":" in mode else mode,
+        network=_network(mode, [item.name for item in networks]),
         command=_strings(config.get("Cmd")),
         entrypoint=_strings(config.get("Entrypoint")),
         user=payload.text(config, "User"),

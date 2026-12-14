@@ -201,12 +201,12 @@ class ImageServiceTests(unittest.TestCase):
         self.assertEqual(self.source.calls, [("build", "FROM app:1\nUSER app\n", "app:3")])
 
     def test_copy(self) -> None:
-        """Save on the source, load and rename on the target."""
+        """The archive holds no name, so only the wanted tag is set on the target."""
+        self.source.details = {"app:1": _detail(("app:1",))}
         self.service.copy(self.source_id, self.target_id, "app:1", "other:9")
-        self.assertEqual(self.source.calls, [("save", "app:1")])
+        self.assertEqual(self.source.calls, [("save", "sha256:1")])
         self.assertEqual(
-            self.target.calls,
-            [("load", "app:1"), ("tag", "app:1", "other", "9"), ("remove_image", "app:1")],
+            self.target.calls, [("load", "sha256:1"), ("tag", "sha256:1", "other", "9")]
         )
 
 
