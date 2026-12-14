@@ -19,6 +19,9 @@ class Tab(Protocol):
     def set_connection(self, connection_id: str) -> None:
         """Show another connection, or nothing with an empty id."""
 
+    def create(self) -> None:
+        """Open the tab's main action; some tabs have none."""
+
 
 class ResourceTabs:
     """The view stack, its switchers and the header controls of each tab."""
@@ -39,6 +42,18 @@ class ResourceTabs:
         """Switch every page to another connection."""
         for page in self.pages:
             page.set_connection(connection_id)
+
+    def show(self, index: int) -> None:
+        """Switch to the tab at a position."""
+        if index < len(self.pages):
+            self.stack.set_visible_child_name(self.pages[index].name)
+
+    def create(self) -> None:
+        """Run the main action of the visible tab."""
+        name = self.stack.get_visible_child_name()
+        for page in self.pages:
+            if page.name == name:
+                page.create()
 
     def _changed(self, *_: object) -> None:
         self.header.set_visible_child_name(self.stack.get_visible_child_name())

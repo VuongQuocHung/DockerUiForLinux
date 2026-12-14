@@ -225,7 +225,6 @@ class RecordList(Gtk.Box):
     def _check_column(self) -> Gtk.ColumnViewColumn:
         def setup(item: Gtk.ListItem) -> None:
             check = Gtk.CheckButton(valign=Gtk.Align.CENTER)
-            check.update_property([Gtk.AccessibleProperty.LABEL], ["Select"])
 
             def toggled(widget: Gtk.CheckButton) -> None:
                 row = item.get_item().get_item()
@@ -237,7 +236,10 @@ class RecordList(Gtk.Box):
             item.set_child(check)
 
         def refresh(item: Gtk.ListItem, row: _Row) -> None:
-            item.get_child().set_active(row.checked)
+            check = item.get_child()
+            check.set_active(row.checked)
+            name = f"Select {row.record.cells[0].text}"
+            check.update_property([Gtk.AccessibleProperty.LABEL], [name])
 
         return self._column("", setup, refresh)
 

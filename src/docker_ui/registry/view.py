@@ -11,7 +11,7 @@ from docker_ui.ui.dialogs import FormDialog, PageDialog, confirm
 from docker_ui.ui.gtk import Adw
 from docker_ui.ui.record_list import Cell, EmptyState, Record
 from docker_ui.ui.resource_page import ResourcePage
-from docker_ui.ui.widgets import button, entry_row
+from docker_ui.ui.widgets import button, entry_row, submit_on_enter
 
 
 class RegistryForm(FormDialog):
@@ -43,6 +43,7 @@ class RegistryForm(FormDialog):
         self._username = entry_row("User name", existing.username if existing else "")
         label = "New password or token (empty keeps it)" if existing else "Password or token"
         self._password = Adw.PasswordEntryRow(title=label)
+        submit_on_enter(self._password)
         login.add(self._username)
         login.add(self._password)
         self.require(self._name, self._address)

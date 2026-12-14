@@ -30,7 +30,20 @@ def entry_row(title: str, text: str = "") -> Adw.EntryRow:
     """Return a labelled text entry."""
     row = Adw.EntryRow(title=title)
     row.set_text(text)
+    submit_on_enter(row)
     return row
+
+
+def submit_on_enter(row: Adw.EntryRow) -> None:
+    """Let Enter in the entry submit the form dialog that holds it."""
+
+    def activated(widget: Adw.EntryRow) -> None:
+        dialog = widget.get_ancestor(Adw.Dialog)
+        submit = getattr(dialog, "submit_from_entry", None)  # only forms have it
+        if submit is not None:
+            submit()
+
+    row.connect("entry-activated", activated)
 
 
 def switch_row(title: str, active: bool, subtitle: str = "") -> Adw.SwitchRow:

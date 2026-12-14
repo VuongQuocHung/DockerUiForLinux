@@ -47,7 +47,7 @@ class Notifier:
     def __init__(
         self,
         is_focused: Callable[[], bool],
-        toast: Callable[[str], None],
+        toast: Callable[..., None],
         notifications_enabled: Callable[[], bool],
         send: Callable[[str, str], None] = send_system_notification,
     ) -> None:
@@ -57,9 +57,19 @@ class Notifier:
         self._enabled = notifications_enabled
         self._send = send
 
-    def notify(self, title: str, body: str = "") -> None:
-        """Report one event."""
+    def notify(self, title: str, body: str = "", undo: Callable[[], None] | None = None) -> None:
+        """Report one event.
+
+        Args:
+            title: what happened.
+            body: details.
+            undo: reverses it; offered as a button on the toast.
+        """
         if self._is_focused():
-            self._toast(f"{title}: {body}" if body else title)
+            message = f"{title}: {body}" if body else title
+            if undo is None:
+                self._toast(message)
+            else:
+                self._toast(message, undo)
         elif self._enabled():
             self._send(title, body)

@@ -110,6 +110,11 @@ class FormDialog(PageDialog):
             row.connect("changed", check)
         check()
 
+    def submit_from_entry(self) -> None:
+        """Do what the verb does, while it is enabled."""
+        if self.action.get_sensitive():
+            self._activate()
+
     def _activate(self) -> None:
         try:
             self._submit()

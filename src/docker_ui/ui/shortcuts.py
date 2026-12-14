@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from docker_ui.ui.gtk import Gtk
 
+TAB_COUNT = 6
 ACCELERATORS = {
+    "win.new": ("<Control>n",),
+    **{f"win.tab{number}": (f"<Alt>{number}",) for number in range(1, TAB_COUNT + 1)},
     "app.quit": ("<Control>q",),
     "window.close": ("<Control>w",),
     "win.preferences": ("<Control>comma",),

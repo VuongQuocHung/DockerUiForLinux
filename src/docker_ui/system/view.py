@@ -86,6 +86,9 @@ class SystemPage(Gtk.Box):  # pylint: disable=too-many-instance-attributes
         self._page.add(events)
         self.connect("map", lambda _: self._shown())
 
+    def create(self) -> None:
+        """Do nothing: there is nothing to create here."""
+
     def set_connection(self, connection_id: str) -> None:
         """Show another connection, or nothing with an empty id."""
         if connection_id == self.connection_id:

@@ -185,6 +185,13 @@ class ImageServiceTests(unittest.TestCase):
         with self.assertRaises(InUseError):
             self.service.remove_tag(self.source_id, "sha256:2", "used:1")
 
+    def test_unconfirmed_removal_keeps_the_image(self) -> None:
+        """A removal offered with Undo never turns into a delete."""
+        self.source.details = {"sha256:2": _detail(("only:1",))}
+        with self.assertRaises(ValueError):
+            self.service.remove_tag(self.source_id, "sha256:2", "only:1", keep_image=True)
+        self.assertEqual(self.source.calls, [])
+
     def test_rebuild_needs_a_new_tag(self) -> None:
         """An existing tag is refused."""
         wanted = replace(MetadataForm.of(_CONFIG), user="app")

@@ -132,6 +132,19 @@ class NotifierTests(unittest.TestCase):
         self.assertEqual(self._notify(False, True), ([], ["Done"]))
         self.assertEqual(self._notify(False, False), ([], []))
 
+    def test_undo_goes_to_the_toast(self) -> None:
+        """A reversible action hands its undo to the toast."""
+        offered: list[object] = []
+        notifier = Notifier(
+            lambda: True, lambda _, undo: offered.append(undo), lambda: True, lambda *_: None
+        )
+
+        def undo() -> None:
+            offered.clear()
+
+        notifier.notify("Removed app:1", undo=undo)
+        self.assertEqual(offered, [undo])
+
 
 class FormattingTests(unittest.TestCase):
     """Tests for `ui.formatting`."""

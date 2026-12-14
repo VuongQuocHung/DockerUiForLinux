@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 
 from docker_ui import __version__
 from docker_ui.autostart import set_autostart
@@ -67,7 +68,7 @@ class DockerUiApplication(Adw.Application):
         connections = ConnectionService(ConnectionStore(), SystemdUnitController())
         notifier = Notifier(
             lambda: self._window is not None and self._window.is_active(),
-            lambda message: self._window.toast(message) if self._window else None,
+            self._toast,
             lambda: settings.settings.notifications,
         )
         registries = RegistryService(KeyringSecretStore())
@@ -122,6 +123,10 @@ class DockerUiApplication(Adw.Application):
             NetworkPage(context),
             SystemPage(context),
         )
+
+    def _toast(self, message: str, undo: Callable[[], None] | None = None) -> None:
+        if self._window is not None:
+            self._window.toast(message, undo)
 
     def _close_requested(self, window: MainWindow) -> bool:
         context = self._context

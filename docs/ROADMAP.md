@@ -183,11 +183,13 @@ Chưa kiểm với daemon thật: Podman (mới test bằng server libpod giả)
 
 ### Giai đoạn 12. Hoàn thiện và v0.1.0
 
-- [ ] Rà theo GNOME HIG: tooltip và nhãn accessibility cho nút chỉ có icon, thao tác chính dùng được bằng bàn phím, dialog modal.
-- [ ] Soát log để chắc không lộ bí mật.
-- [ ] README: yêu cầu hệ thống, cách chạy từ source, cách build.
+- [x] Rà theo GNOME HIG: tooltip và nhãn accessibility cho nút chỉ có icon, thao tác chính dùng được bằng bàn phím, dialog modal.
+- [x] Soát log để chắc không lộ bí mật.
+- [x] README: yêu cầu hệ thống, cách chạy từ source, cách build.
 - [ ] Smoke test trên Docker rootful, Docker rootless, Podman rootless, Podman rootful và một daemon từ xa.
 - [ ] Gắn annotated tag `v0.1.0` trên `main`.
+
+Đã làm: phím tắt chuyển tab, tạo mới, cài đặt và thoát; Enter gửi form; checkbox đọc được tên record; gỡ một tag (không phải tag cuối) dùng toast có nút Undo thay cho hộp thoại, đã thử trên Docker thật bằng một tag tạm; lỗi tác vụ nền chỉ ghi loại lỗi vào log vì nội dung lỗi build có thể chứa biến môi trường. "Ngắt container" vẫn hỏi bằng hộp thoại vì Undo không khôi phục được IP và alias cũ. Chưa làm: kiểm bằng trình đọc màn hình (Orca). Smoke test mới có Docker rootful; chưa có Docker rootless, Podman và daemon từ xa. Tag `v0.1.0` chờ chủ repo quyết định vì sẽ công khai bản phát hành.
 
 ## Rủi ro cần làm spike sớm
 

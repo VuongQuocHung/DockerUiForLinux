@@ -92,13 +92,25 @@ class ImageService:
         with self._connections.operation(connection_id, "tag", "image", name) as runtime:
             runtime.tag_image(reference, repository, tag)
 
-    def remove_tag(self, connection_id: str, image_id: str, tag: str) -> None:
+    def remove_tag(
+        self, connection_id: str, image_id: str, tag: str, keep_image: bool = False
+    ) -> None:
         """Remove one tag; removing the last one deletes the image.
 
+        Args:
+            connection_id: where the image is.
+            image_id: the tagged image.
+            tag: the ``repository:tag`` to remove.
+            keep_image: refuse instead of deleting, for a removal that nobody
+                confirmed.
+
         Raises:
+            ValueError: `keep_image` is set and this is the last tag.
             InUseError: it is the last tag and a container uses the image.
         """
         if self.detail(connection_id, image_id).tags in ((), (tag,)):
+            if keep_image:
+                raise ValueError(f"{tag} is now the last tag of the image")
             self.delete(connection_id, (image_id,))
             return
         with self._connections.operation(connection_id, "untag", "image", tag) as runtime:

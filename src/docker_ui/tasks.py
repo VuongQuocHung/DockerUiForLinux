@@ -56,7 +56,9 @@ class TaskRunner:
                 result = work()
             except Exception as error:  # pylint: disable=broad-exception-caught
                 if label:
-                    _LOGGER.error("Background task failed: %s: %s", label, error)
+                    # Only the type: the text of a build error can quote
+                    # environment values, which must not reach the log file.
+                    _LOGGER.error("Background task failed: %s: %s", label, type(error).__name__)
                 self._post(partial(on_error, error))
             else:
                 if label:

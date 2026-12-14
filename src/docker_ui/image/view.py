@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from docker_ui.image.model import (
     MetadataForm,
@@ -350,24 +350,37 @@ class ImagePage(ResourcePage):
             group.add(row)
 
     def _remove_tag(self, connection_id: str, detail: ImageDetail, tag: str) -> None:
-        last = len(detail.tags) == 1
+        images = self.context.images
 
-        def remove() -> None:
+        def refresh(_: object) -> None:
+            self.refresh()
+
+        def restore() -> None:
             self.context.run(
-                lambda: self.context.images.remove_tag(connection_id, detail.id, tag),
-                f"Could not remove {tag}",
-                f"Removed {tag}",
-                done=lambda _: self.refresh(),
+                lambda: images.add_tag(connection_id, detail.id, tag),
+                f"Could not restore {tag}",
+                f"Restored {tag}",
+                done=refresh,
             )
 
+        def remove(keep_image: bool, undo: Callable[[], None] | None = None) -> None:
+            self.context.run(
+                lambda: images.remove_tag(connection_id, detail.id, tag, keep_image),
+                f"Could not remove {tag}",
+                f"Removed {tag}",
+                done=refresh,
+                undo=undo,
+            )
+
+        if len(detail.tags) > 1:
+            remove(True, restore)  # reversible: no question, an Undo button instead
+            return
         confirm(
             self,
-            "Delete Image?" if last else "Remove Tag?",
-            f"{tag} is the last tag, so the image itself is deleted."
-            if last
-            else f"{tag} is removed; the image keeps its other tags.",
-            "Delete" if last else "Remove",
-            remove,
+            "Delete Image?",
+            f"{tag} is the last tag, so the image itself is deleted.",
+            "Delete",
+            lambda: remove(False),
         )
 
     @staticmethod

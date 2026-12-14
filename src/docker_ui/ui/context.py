@@ -40,6 +40,7 @@ class AppContext:
         success: str = "",
         done: Callable[[T], None] | None = None,
         label: str | None = None,
+        undo: Callable[[], None] | None = None,
     ) -> None:
         """Run `work` off the main thread and report how it ended.
 
@@ -49,11 +50,12 @@ class AppContext:
             success: headline if it returns; nothing is reported when empty.
             done: receives the result on the main thread.
             label: marks a background operation, which is logged.
+            undo: offered to the user after success.
         """
 
         def succeeded(result: T) -> None:
             if success:
-                self.notifier.notify(success)
+                self.notifier.notify(success, undo=undo)
             if done is not None:
                 done(result)
 

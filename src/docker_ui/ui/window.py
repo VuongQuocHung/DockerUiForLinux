@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import partial
 
 from docker_ui import __version__
 from docker_ui.connection.model import Connection
@@ -18,6 +19,7 @@ from docker_ui.ui.dialogs import confirm
 from docker_ui.ui.gtk import Adw, Gio, Gtk
 from docker_ui.ui.preferences import show_preferences
 from docker_ui.ui.resource_tabs import ResourceTabs, Tab
+from docker_ui.ui.shortcuts import TAB_COUNT
 from docker_ui.ui.widgets import button
 
 _SIDEBAR_WIDTH = 72
@@ -57,9 +59,13 @@ class MainWindow(Adw.ApplicationWindow):  # pylint: disable=too-many-instance-at
         self._add_breakpoint()
         self.refresh_connections()
 
-    def toast(self, message: str) -> None:
-        """Show a short message inside the window."""
-        self._toasts.add_toast(Adw.Toast(title=message, use_markup=False))
+    def toast(self, message: str, undo: Callable[[], None] | None = None) -> None:
+        """Show a short message inside the window, with an Undo button if given."""
+        toast = Adw.Toast(title=message, use_markup=False)
+        if undo is not None:
+            toast.set_button_label("Undo")
+            toast.connect("button-clicked", lambda _: undo())
+        self._toasts.add_toast(toast)
 
     def select(self, connection_id: str) -> None:
         """Switch to another connection."""
@@ -220,10 +226,20 @@ class MainWindow(Adw.ApplicationWindow):  # pylint: disable=too-many-instance-at
             ("stop-runtime", self._stop_runtime),
             ("preferences", self._preferences),
             ("about", self._about),
+            ("new", self._new_resource),
+            *((f"tab{index + 1}", partial(self._show_tab, index)) for index in range(TAB_COUNT)),
         ):
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", lambda _a, _p, call=handler: call())
             self.add_action(action)
+
+    def _new_resource(self) -> None:
+        if self._body.get_visible_child_name() == "tabs":
+            self._tabs.create()
+
+    def _show_tab(self, index: int) -> None:
+        if self._body.get_visible_child_name() == "tabs":
+            self._tabs.show(index)
 
     def _update_menu(self, current: Connection | None, connected: bool) -> None:
         menu = Gio.Menu()
